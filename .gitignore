@@ -1,0 +1,9 @@
+.env
+*.db
+documents/
+node_modules/
+.next/
+out/
+.vercel/
+tsconfig.tsbuildinfo
+node_modules
