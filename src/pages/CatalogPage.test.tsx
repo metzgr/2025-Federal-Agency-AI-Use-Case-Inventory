@@ -395,6 +395,41 @@ describe("CatalogPage", () => {
     );
   });
 
+  it("preserves the catalog frame and empty distribution charts when no use cases match", async () => {
+    const base = createMockDataSource();
+    const dataSource: UiShellDataSource = {
+      ...base,
+      async searchCatalog(request) {
+        const response = catalogFixture(request);
+        return {
+          ...response,
+          items: [],
+          total: 0,
+          distributions: [],
+          facets: response.facets.map((facet) => ({
+            ...facet,
+            options: facet.options.map((option) => ({ ...option, count: 0 })),
+          })),
+        };
+      },
+    };
+
+    const { container } = renderCatalog(dataSource, "/catalog?stage=retired");
+
+    expect(await screen.findByText("No use cases match")).toBeVisible();
+    expect(screen.queryByText("No matching records")).not.toBeInTheDocument();
+    expect(screen.getByText("0 results")).toBeVisible();
+    expect(
+      screen.getByRole("complementary", { name: "Catalog distributions" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Agencies" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Classifications" }),
+    ).toBeVisible();
+    expect(container.querySelectorAll(".agency-bubble-ring")).toHaveLength(2);
+    expect(container.querySelectorAll(".agency-bubble-node")).toHaveLength(0);
+  });
+
   it("composes clearable stage tiles with the independent high-impact toggle", async () => {
     const requests: CatalogRequest[] = [];
     const base = createMockDataSource();

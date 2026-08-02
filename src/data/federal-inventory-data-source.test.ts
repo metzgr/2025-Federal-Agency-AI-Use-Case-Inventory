@@ -11,8 +11,8 @@ import {
   FederalInventoryDataError,
   exportFederalInventoryCatalogCsv,
   federalInventoryDataSource,
-  federalInventorySummary,
   fingerprint,
+  loadFederalInventorySummary,
   normalizeInventorySearchText,
 } from "./federal-inventory-data-source";
 
@@ -63,7 +63,7 @@ async function previewFor(item: CatalogItem): Promise<ProfilePreview> {
 
 describe("federal inventory adapter", () => {
   it("loads the complete individual and affirmative COTS inventory", async () => {
-    expect(federalInventorySummary).toEqual({
+    await expect(loadFederalInventorySummary(signal())).resolves.toEqual({
       total: 4_079,
       individual: 3_611,
       cots: 468,
@@ -501,8 +501,8 @@ describe("federal inventory adapter", () => {
     expect(selectedCots.distributions).toHaveLength(1);
   });
 
-  it("exports the complete filtered catalog as escaped CSV", () => {
-    const csv = exportFederalInventoryCatalogCsv({
+  it("exports the complete filtered catalog as escaped CSV", async () => {
+    const csv = await exportFederalInventoryCatalogCsv({
       query: "Stress Testing Scenarios with Deep Learning",
     });
     const lines = csv.split("\r\n");

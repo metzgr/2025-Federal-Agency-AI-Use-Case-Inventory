@@ -1,7 +1,5 @@
-import Papa from "papaparse";
-
-import cotsCsv from "../../Data/2025_consolidated_COTS_AI_use_cases.csv?raw";
-import individualCsv from "../../Data/2025_individually_reported_AI_use_cases.csv?raw";
+import cotsCsvUrl from "../../Data/2025_consolidated_COTS_AI_use_cases.csv?url";
+import individualCsvUrl from "../../Data/2025_individually_reported_AI_use_cases.csv?url";
 import { shellConfig } from "../config";
 import type {
   CatalogFacet,
@@ -29,6 +27,10 @@ import type {
   SourceLink,
   UiShellDataSource,
 } from "../types";
+import {
+  createAbortError,
+  createSharedAbortableLoader,
+} from "./shared-abortable-loader";
 
 const MAX_PAGE_SIZE = 100;
 const NOT_REPORTED = "not-reported";
@@ -88,6 +90,7 @@ type IndividualField = (typeof INDIVIDUAL_FIELDS)[number];
 type CotsField = (typeof COTS_FIELDS)[number];
 type IndividualRow = Record<IndividualField, string>;
 type CotsRow = Record<CotsField, string>;
+type PapaParser = Pick<typeof import("papaparse"), "parse">;
 
 type RecordKind = "individual" | "cots";
 type AgencyCategory = "cfo-act" | "non-cfo-act";
@@ -425,11 +428,12 @@ function canonicalRow(
 }
 
 function parseCsv<T extends Record<string, string>>(
+  parser: PapaParser,
   csv: string,
   expectedFields: readonly string[],
   label: string,
 ): T[] {
-  const result = Papa.parse<T>(csv, {
+  const result = parser.parse<T>(csv, {
     header: true,
     skipEmptyLines: true,
     transformHeader: (header) => header.replace(/^\uFEFF/, "").trim(),
@@ -1410,13 +1414,19 @@ function buildAgencyProfiles(records: InventoryRecord[]): {
   return { profiles, recordsByProfileId };
 }
 
-function buildDataset(): InventoryDataset {
+function buildDataset(
+  parser: PapaParser,
+  individualCsv: string,
+  cotsCsv: string,
+): InventoryDataset {
   const individualRows = parseCsv<IndividualRow>(
+    parser,
     individualCsv,
     INDIVIDUAL_FIELDS,
     "Individual use case inventory",
   );
   const cotsRows = parseCsv<CotsRow>(
+    parser,
     cotsCsv,
     COTS_FIELDS,
     "Consolidated COTS inventory",
@@ -1637,21 +1647,89 @@ function buildDataset(): InventoryDataset {
   };
 }
 
-const dataset = buildDataset();
-
-function abortError(): DOMException {
-  return new DOMException("The operation was aborted.", "AbortError");
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
 }
+
+async function fetchCsvAsset(
+  url: string,
+  label: string,
+  signal: AbortSignal,
+): Promise<string> {
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) {
+      throw new FederalInventoryDataError(
+        "INVALID_DATA",
+        `${label} could not be loaded (HTTP ${response.status}).`,
+      );
+    }
+    return await response.text();
+  } catch (error) {
+    if (signal.aborted || isAbortError(error)) throw createAbortError();
+    if (error instanceof FederalInventoryDataError) throw error;
+    throw new FederalInventoryDataError(
+      "INVALID_DATA",
+      `${label} could not be loaded.`,
+    );
+  }
+}
+
+async function loadCsvSources(signal: AbortSignal): Promise<{
+  cots: string;
+  individual: string;
+}> {
+  if (import.meta.env.MODE === "test") {
+    const [individualModule, cotsModule] = await Promise.all([
+      import("../../Data/2025_individually_reported_AI_use_cases.csv?raw"),
+      import("../../Data/2025_consolidated_COTS_AI_use_cases.csv?raw"),
+    ]);
+    if (signal.aborted) throw createAbortError();
+    return {
+      cots: cotsModule.default,
+      individual: individualModule.default,
+    };
+  }
+
+  const [individual, cots] = await Promise.all([
+    fetchCsvAsset(
+      individualCsvUrl,
+      "Individual use case inventory",
+      signal,
+    ),
+    fetchCsvAsset(cotsCsvUrl, "Consolidated COTS inventory", signal),
+  ]);
+  return { cots, individual };
+}
+
+const datasetLoader = createSharedAbortableLoader(
+  async (signal): Promise<InventoryDataset> => {
+    const [parserModule, csv] = await Promise.all([
+      import("papaparse"),
+      loadCsvSources(signal),
+    ]);
+    if (signal.aborted) throw createAbortError();
+    const parser =
+      (
+        parserModule as unknown as {
+          default?: PapaParser;
+        }
+      ).default ?? parserModule;
+    const dataset = buildDataset(parser, csv.individual, csv.cots);
+    if (signal.aborted) throw createAbortError();
+    return dataset;
+  },
+);
 
 async function runWithSignal<T>(
   signal: AbortSignal,
-  operation: () => T,
+  operation: () => T | Promise<T>,
 ): Promise<T> {
-  if (signal.aborted) throw abortError();
+  if (signal.aborted) throw createAbortError();
   await Promise.resolve();
-  if (signal.aborted) throw abortError();
-  const result = operation();
-  if (signal.aborted) throw abortError();
+  if (signal.aborted) throw createAbortError();
+  const result = await operation();
+  if (signal.aborted) throw createAbortError();
   return result;
 }
 
@@ -1771,6 +1849,7 @@ function matchesForQuery(
 }
 
 function buildFacets(
+  dataset: InventoryDataset,
   queryRecords: InventoryRecord[],
   filters: CatalogRequest["filters"],
 ): CatalogFacet[] {
@@ -2045,7 +2124,10 @@ function sortRecords(
   }
 }
 
-function catalogPageFor(request: CatalogRequest): CatalogPage {
+function catalogPageFor(
+  dataset: InventoryDataset,
+  request: CatalogRequest,
+): CatalogPage {
   const query = compact(clean(request.query));
   const terms = queryTerms(query);
   const queryRecords = dataset.records.filter((record) =>
@@ -2080,7 +2162,7 @@ function catalogPageFor(request: CatalogRequest): CatalogPage {
     page,
     pageSize,
     hasMore: start + pageSize < sorted.length,
-    facets: buildFacets(queryRecords, request.filters),
+    facets: buildFacets(dataset, queryRecords, request.filters),
     stats: buildStats(queryRecords, request.filters),
     distributions: buildDistributions(queryRecords, request.filters),
   };
@@ -2094,9 +2176,12 @@ export const FEDERAL_INVENTORY_CSV_FILENAME =
   "2025-federal-ai-use-case-inventory.csv";
 
 /** Export the complete active result set; pagination is intentionally ignored. */
-export function exportFederalInventoryCatalogCsv(
+export async function exportFederalInventoryCatalogCsv(
   request: CatalogRequest = {},
-): string {
+  signal: AbortSignal = new AbortController().signal,
+): Promise<string> {
+  const dataset = await datasetLoader.load(signal);
+  if (signal.aborted) throw createAbortError();
   const query = compact(clean(request.query));
   const terms = queryTerms(query);
   const records = sortRecords(
@@ -2132,7 +2217,7 @@ export function exportFederalInventoryCatalogCsv(
     .join("\r\n");
 }
 
-function recordById(id: string): InventoryRecord {
+function recordById(dataset: InventoryDataset, id: string): InventoryRecord {
   const normalizedId = clean(id);
   if (!normalizedId) {
     throw new FederalInventoryDataError(
@@ -2150,7 +2235,7 @@ function recordById(id: string): InventoryRecord {
   return record;
 }
 
-function profileById(id: string): ContentProfile {
+function profileById(dataset: InventoryDataset, id: string): ContentProfile {
   const normalizedId = clean(id);
   if (!normalizedId) {
     throw new FederalInventoryDataError(
@@ -2169,6 +2254,7 @@ function profileById(id: string): ContentProfile {
 }
 
 function agencyProfileSearchResults(
+  dataset: InventoryDataset,
   profile: ContentProfile,
   query: string,
 ): ProfileSearchResult[] {
@@ -2251,12 +2337,15 @@ function agencyProfileSearchResults(
 
 export const federalInventoryDataSource: UiShellDataSource = {
   searchCatalog(request, signal) {
-    return runWithSignal(signal, () => catalogPageFor(request));
+    return runWithSignal(signal, async () =>
+      catalogPageFor(await datasetLoader.load(signal), request),
+    );
   },
 
   loadCatalogMatches(request: CatalogMatchRequest, signal) {
-    return runWithSignal(signal, (): CatalogMatchPage => {
-      const record = recordById(clean(request.itemId));
+    return runWithSignal(signal, async (): Promise<CatalogMatchPage> => {
+      const dataset = await datasetLoader.load(signal);
+      const record = recordById(dataset, clean(request.itemId));
       const query = compact(clean(request.query));
       const matches = matchesForQuery(record, query);
       const page = requestPage(request.page);
@@ -2278,8 +2367,9 @@ export const federalInventoryDataSource: UiShellDataSource = {
   },
 
   loadPreview(target, signal) {
-    return runWithSignal(signal, (): ProfilePreview => {
-      const record = recordById(clean(target.profileId));
+    return runWithSignal(signal, async (): Promise<ProfilePreview> => {
+      const dataset = await datasetLoader.load(signal);
+      const record = recordById(dataset, clean(target.profileId));
       const profile = record.profile;
       return {
         target: structuredClone(target),
@@ -2296,14 +2386,16 @@ export const federalInventoryDataSource: UiShellDataSource = {
   },
 
   loadProfile(profileId, signal) {
-    return runWithSignal(signal, () =>
-      structuredClone(profileById(profileId)),
-    );
+    return runWithSignal(signal, async () => {
+      const dataset = await datasetLoader.load(signal);
+      return structuredClone(profileById(dataset, profileId));
+    });
   },
 
   searchProfile(request: ProfileSearchRequest, signal) {
-    return runWithSignal(signal, (): ProfileSearchPage => {
-      const profile = profileById(request.profileId);
+    return runWithSignal(signal, async (): Promise<ProfileSearchPage> => {
+      const dataset = await datasetLoader.load(signal);
+      const profile = profileById(dataset, request.profileId);
       const record = dataset.recordsById.get(profile.id);
       const query = compact(clean(request.query));
       const results: ProfileSearchResult[] = record
@@ -2317,7 +2409,7 @@ export const federalInventoryDataSource: UiShellDataSource = {
             matchedField: match.matchedField,
             target: match.target,
           }))
-        : agencyProfileSearchResults(profile, query);
+        : agencyProfileSearchResults(dataset, profile, query);
       const page = requestPage(request.page);
       const pageSize = requestPageSize(request.pageSize, 20);
       const start = page * pageSize;
@@ -2334,10 +2426,15 @@ export const federalInventoryDataSource: UiShellDataSource = {
   },
 };
 
-export const federalInventorySummary = Object.freeze({
-  total: dataset.records.length,
-  individual: dataset.records.filter((record) => record.kind === "individual")
-    .length,
-  cots: dataset.records.filter((record) => record.kind === "cots").length,
-  agencies: new Set(dataset.records.map((record) => record.agencyName)).size,
-});
+export async function loadFederalInventorySummary(
+  signal: AbortSignal = new AbortController().signal,
+) {
+  const dataset = await datasetLoader.load(signal);
+  return Object.freeze({
+    total: dataset.records.length,
+    individual: dataset.records.filter((record) => record.kind === "individual")
+      .length,
+    cots: dataset.records.filter((record) => record.kind === "cots").length,
+    agencies: new Set(dataset.records.map((record) => record.agencyName)).size,
+  });
+}

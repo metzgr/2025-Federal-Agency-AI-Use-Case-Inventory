@@ -19,6 +19,7 @@ import {
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { CatalogCard } from "@/components/catalog/CatalogCard";
+import { CatalogEmptyState } from "@/components/catalog/CatalogEmptyState";
 import { CatalogStatTiles } from "@/components/catalog/CatalogStatTiles";
 import { PreviewSheet } from "@/components/catalog/PreviewSheet";
 import { useCatalogPreview } from "@/components/catalog/useCatalogPreview";
@@ -662,9 +663,7 @@ function RelatedUseCasesPanel({
           ))}
         </section>
       ) : (
-        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {emptyMessage}
-        </p>
+        <CatalogEmptyState message={emptyMessage} />
       )}
       {hasMore ? (
         <div className="mt-2 flex justify-center">

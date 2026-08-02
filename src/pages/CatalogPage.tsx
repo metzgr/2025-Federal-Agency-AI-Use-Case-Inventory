@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { AgencyBubbleSidebar } from "@/components/catalog/AgencyBubbleSidebar";
 import { CatalogCard } from "@/components/catalog/CatalogCard";
+import { CatalogEmptyState } from "@/components/catalog/CatalogEmptyState";
 import {
   CatalogStatTiles,
   CatalogStatTilesSkeleton,
@@ -219,7 +220,7 @@ export default function CatalogPage() {
     setExporting(true);
     setExportError(null);
     try {
-      const csv = exportFederalInventoryCatalogCsv({
+      const csv = await exportFederalInventoryCatalogCsv({
         query: searching ? normalizedQuery : undefined,
         filters,
         sort,
@@ -280,9 +281,7 @@ export default function CatalogPage() {
   const animationKey = resolvedCriteria.key;
   const showDistributionRail =
     capabilities.catalogDistributions &&
-    (showInitialLoading ||
-      (catalog?.distributions ?? []).some((group) => group.count > 0) ||
-      classificationGroups.some((group) => group.count > 0));
+    (showInitialLoading || Boolean(catalog));
 
   const openCatalogPreview = useCallback(
     (item: CatalogItem, trigger?: HTMLElement) => {
@@ -478,17 +477,7 @@ export default function CatalogPage() {
                 </Button>
               </div>
             ) : showEmpty ? (
-              <div
-                className="flex min-h-64 flex-col items-center justify-center gap-2 text-center"
-                role="status"
-              >
-                <h2 className="font-cond text-xl font-semibold">
-                  {shellConfig.labels.noResultsTitle}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  {shellConfig.labels.noResultsDescription}
-                </p>
-              </div>
+              <CatalogEmptyState className="min-h-64" />
             ) : (
               <section aria-busy={loading}>
                 <h2 className="sr-only">Catalog results</h2>
