@@ -4,25 +4,40 @@ import { cn } from "@/lib/utils";
 
 export interface LoadingSpinnerProps {
   className?: string;
+  decorative?: boolean;
   label?: string;
+  showLabel?: boolean;
 }
 
 function LoadingSpinner({
   className,
+  decorative = false,
   label = "Loading",
+  showLabel = false,
 }: LoadingSpinnerProps) {
   return (
     <span
-      role="status"
-      aria-live="polite"
-      aria-label={label}
-      className="inline-flex items-center justify-center"
+      data-slot="loading-spinner"
+      role={decorative ? undefined : "status"}
+      aria-live={decorative ? undefined : "polite"}
+      aria-label={decorative ? undefined : label}
+      className={cn(
+        "inline-flex items-center justify-center",
+        showLabel && "gap-2",
+      )}
     >
       <Loader2
         aria-hidden="true"
-        className={cn("size-4 animate-spin text-muted-foreground", className)}
+        className={cn(
+          "size-4 animate-spin text-muted-foreground motion-reduce:hidden",
+          className,
+        )}
       />
-      <span className="sr-only">{label}</span>
+      {showLabel ? (
+        <span>{label}</span>
+      ) : decorative ? null : (
+        <span className="sr-only">{label}</span>
+      )}
     </span>
   );
 }

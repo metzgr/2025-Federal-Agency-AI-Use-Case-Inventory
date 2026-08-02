@@ -100,7 +100,7 @@ interface EvidenceSegment {
   label: string;
   title: string;
   text: string;
-  normalizedText: string;
+  normalizedText?: string;
   target: EntityTarget;
 }
 
@@ -829,11 +829,15 @@ function evidenceSegment(
     label,
     title,
     text,
-    normalizedText: normalizeInventorySearchText(
-      `${label} ${title} ${text}`,
-    ),
     target: articleTarget(profileId, section),
   };
+}
+
+function normalizedEvidenceText(segment: EvidenceSegment): string {
+  segment.normalizedText ??= normalizeInventorySearchText(
+    `${segment.label} ${segment.title} ${segment.text}`,
+  );
+  return segment.normalizedText;
 }
 
 function individualProfile(
@@ -1377,13 +1381,6 @@ function buildAgencyProfiles(records: InventoryRecord[]): {
             serviceRecords.length === 1 ? "use case" : "use cases"
           }`,
           blocks: [],
-          relatedItems: [...serviceRecords]
-            .sort(
-              (left, right) =>
-                left.title.localeCompare(right.title) ||
-                left.id.localeCompare(right.id),
-            )
-            .map(relatedCatalogItem),
         }),
       );
       const agency = agencyRecords[0];
@@ -1819,11 +1816,11 @@ function matchesForQuery(
   const terms = queryTerms(query);
   if (terms.length === 0) return [];
   const direct = record.evidence.filter((segment) =>
-    terms.every((term) => segment.normalizedText.includes(term)),
+    terms.every((term) => normalizedEvidenceText(segment).includes(term)),
   );
   const combined = terms.flatMap((term) => {
     const segment = record.evidence.find((candidate) =>
-      candidate.normalizedText.includes(term),
+      normalizedEvidenceText(candidate).includes(term),
     );
     return segment ? [{ segment, term }] : [];
   });
@@ -2263,6 +2260,26 @@ function profileById(dataset: InventoryDataset, id: string): ContentProfile {
   return profile;
 }
 
+function hydrateAgencyRelatedItems(
+  dataset: InventoryDataset,
+  profile: ContentProfile,
+): ContentProfile {
+  const agencyRecords = dataset.agencyRecordsByProfileId.get(profile.id);
+  if (!agencyRecords) return profile;
+
+  for (const article of profile.articles) {
+    if (article.relatedItems) continue;
+    article.relatedItems = agencyRecords
+      .filter((record) => record.service.target.articleId === article.id)
+      .sort(
+        (left, right) =>
+          left.title.localeCompare(right.title) || left.id.localeCompare(right.id),
+      )
+      .map(relatedCatalogItem);
+  }
+  return profile;
+}
+
 function agencyProfileSearchResults(
   dataset: InventoryDataset,
   profile: ContentProfile,
@@ -2398,7 +2415,9 @@ export const federalInventoryDataSource: UiShellDataSource = {
   loadProfile(profileId, signal) {
     return runWithSignal(signal, async () => {
       const dataset = await datasetLoader.load(signal);
-      return structuredClone(profileById(dataset, profileId));
+      return structuredClone(
+        hydrateAgencyRelatedItems(dataset, profileById(dataset, profileId)),
+      );
     });
   },
 

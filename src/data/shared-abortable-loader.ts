@@ -41,6 +41,12 @@ export function createSharedAbortableLoader<T>(
         hasCachedValue = true;
         return value;
       })
+      .catch((error: unknown) => {
+        // A resource composed from parallel requests should stop its remaining
+        // work as soon as any branch fails.
+        if (!controller.signal.aborted) controller.abort();
+        throw error;
+      })
       .finally(() => {
         current.settled = true;
         if (inFlight === current) inFlight = undefined;

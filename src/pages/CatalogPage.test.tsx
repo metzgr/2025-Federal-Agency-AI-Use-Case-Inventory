@@ -245,6 +245,12 @@ describe("CatalogPage", () => {
     expect(
       document.querySelectorAll("[data-catalog-facets-loading]"),
     ).toHaveLength(5);
+    for (const facetSkeleton of document.querySelectorAll(
+      "[data-catalog-facets-loading]",
+    )) {
+      expect(facetSkeleton).toHaveClass("bg-muted-foreground/10");
+      expect(facetSkeleton).not.toHaveClass("border");
+    }
     const statSkeleton = document.querySelector<HTMLElement>(
       "[data-catalog-stats-loading]",
     );
@@ -258,7 +264,11 @@ describe("CatalogPage", () => {
       within(rail).getByRole("heading", { name: "Classifications" }),
     ).toBeVisible();
     expect(within(rail).queryAllByRole("button")).toHaveLength(0);
-    expect(screen.getByText("Loading catalog").closest('[role="status"]')).toBeVisible();
+    expect(screen.getByText("Loading")).toBeVisible();
+    expect(screen.queryByText("Loading catalog")).not.toBeInTheDocument();
+    expect(
+      document.querySelector('[data-slot="loading-spinner"] svg'),
+    ).toHaveClass("animate-spin");
   });
 
   it("restores shareable criteria and an open use case from the URL", async () => {

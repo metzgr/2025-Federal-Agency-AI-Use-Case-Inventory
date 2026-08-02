@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { matchPath, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { shellConfig } from "@/config";
@@ -21,6 +21,38 @@ function ProfilePageFallback() {
       />
     </div>
   );
+}
+
+class ProfileRouteErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div
+        className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center"
+        role="alert"
+      >
+        <p className="text-sm text-muted-foreground">
+          {shellConfig.labels.profileError}
+        </p>
+        <button
+          type="button"
+          className="inline-flex h-9 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => window.location.reload()}
+        >
+          {shellConfig.labels.retry}
+        </button>
+      </div>
+    );
+  }
 }
 
 export default function App() {
@@ -49,9 +81,11 @@ export default function App() {
           <Route
             path={shellConfig.routes.profilePath}
             element={
-              <Suspense fallback={<ProfilePageFallback />}>
-                <ProfilePage />
-              </Suspense>
+              <ProfileRouteErrorBoundary>
+                <Suspense fallback={<ProfilePageFallback />}>
+                  <ProfilePage />
+                </Suspense>
+              </ProfileRouteErrorBoundary>
             }
           />
           <Route path="*" element={<Navigate to={shellConfig.routes.catalog()} replace />} />

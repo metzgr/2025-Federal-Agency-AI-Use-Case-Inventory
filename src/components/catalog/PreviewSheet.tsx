@@ -19,6 +19,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { targetHref } from "@/lib/routes";
+import { preloadProfilePage } from "@/lib/profile-page-loader";
 import type { CatalogItem, ProfilePreview } from "@/types";
 
 const DETAIL_FIELD_PRIORITY = new Map([
@@ -251,7 +252,11 @@ export function PreviewSheet({
         {showProfileAction && target ? (
           <SheetFooter className="shrink-0 border-t bg-background p-4">
             <Button asChild className="w-full">
-              <Link to={targetHref(target)}>
+              <Link
+                to={targetHref(target)}
+                onMouseEnter={preloadProfilePage}
+                onFocusCapture={preloadProfilePage}
+              >
                 {agencyTarget ? "Go to agency profile" : "Open profile"}
                 <ArrowRightIcon data-icon="inline-end" />
               </Link>

@@ -17,6 +17,11 @@ load, each caller retains independent cancellation, failed loads remain
 retryable, and only a successfully built dataset is cached. Keep this boundary:
 using Vite `?raw` imports would serialize more than 3 MB of inventory text into
 startup JavaScript and restore a long module-evaluation task before first paint.
+Evidence-segment search text is normalized and cached on first matching query,
+not for every record during startup. Agency-profile related cards are likewise
+materialized only when that agency profile is loaded. Preserve those lazy
+boundaries when adding fields; eagerly cloning every record into every profile
+roughly doubles the retained browser heap.
 
 ## Architecture
 

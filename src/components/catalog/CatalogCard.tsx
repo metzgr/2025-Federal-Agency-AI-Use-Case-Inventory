@@ -100,6 +100,8 @@ function MatchTicket({
           <Link
             {...tooltipProps}
             to={targetHref(match.target)}
+            onMouseEnter={preloadProfilePage}
+            onFocusCapture={preloadProfilePage}
             className={className}
             aria-label={`Go to excerpt: ${match.title || match.label || match.matchedField || "Use case"}`}
           >
@@ -214,8 +216,6 @@ export function CatalogCard({
   return (
     <Card
       data-catalog-item={item.id}
-      onMouseEnter={preloadProfilePage}
-      onFocusCapture={preloadProfilePage}
       className={cn(
         "group/card relative flex min-w-0 flex-col overflow-hidden rounded-lg bg-transparent shadow-none transition-colors hover:border-taupe-400/70",
         searching
@@ -241,6 +241,8 @@ export function CatalogCard({
             <Link
               {...tooltipProps}
               to={cardTarget}
+              onMouseEnter={preloadProfilePage}
+              onFocusCapture={preloadProfilePage}
               className={mainActionClass}
               aria-label={`Open ${item.kindLabel}: ${title}`}
             />
@@ -333,6 +335,8 @@ export function CatalogCard({
                 <Link
                   {...tooltipProps}
                   to={targetHref(sourceTarget)}
+                  onMouseEnter={preloadProfilePage}
+                  onFocusCapture={preloadProfilePage}
                   data-catalog-service-link={item.sourceTarget ? "" : undefined}
                   className="group/footer block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   aria-label={

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DownloadIcon, LoaderCircleIcon, RotateCcwIcon } from "lucide-react";
+import { DownloadIcon, RotateCcwIcon } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 import { AgencyBubbleSidebar } from "@/components/catalog/AgencyBubbleSidebar";
@@ -14,7 +14,9 @@ import { PreviewSheet } from "@/components/catalog/PreviewSheet";
 import { useCatalogPreview } from "@/components/catalog/useCatalogPreview";
 import { AppNavigation } from "@/components/shell/AppNavigation";
 import { Button } from "@/components/ui/button";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SearchInput } from "@/components/ui/search-input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { shellConfig } from "@/config";
@@ -374,11 +376,10 @@ export default function CatalogPage() {
             <div className="mt-3 grid grid-cols-1 gap-2 px-6 sm:grid-cols-2 sm:px-10 lg:grid-cols-3 xl:grid-cols-5">
               {showInitialLoading
                 ? Array.from({ length: 5 }, (_, index) => (
-                    <span
+                    <Skeleton
                       key={index}
-                      aria-hidden="true"
                       data-catalog-facets-loading=""
-                      className="h-7 animate-pulse rounded-md border bg-muted-foreground/10 motion-reduce:animate-none"
+                      className="h-7 bg-muted-foreground/10"
                     />
                   ))
                 : null}
@@ -424,6 +425,7 @@ export default function CatalogPage() {
             <div className="flex flex-col gap-2">
               <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <span
+                  data-catalog-status
                   className="text-xs font-normal text-muted-foreground"
                   role="status"
                   aria-live="polite"
@@ -454,16 +456,18 @@ export default function CatalogPage() {
             </div>
 
             {showInitialLoading ? (
-              <p
+              <div
                 className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"
                 role="status"
+                aria-label="Loading"
               >
-                <LoaderCircleIcon
-                  className="size-5 animate-spin"
-                  aria-hidden="true"
+                <LoadingSpinner
+                  className="size-5"
+                  decorative
+                  label="Loading"
+                  showLabel
                 />
-                Loading catalog
-              </p>
+              </div>
             ) : error && !catalog ? (
               <div
                 className="flex min-h-64 flex-col items-center justify-center gap-3 text-center"

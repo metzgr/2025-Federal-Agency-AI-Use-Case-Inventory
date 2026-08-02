@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const runtimeErrors = new WeakMap<Page, string[]>();
 
 const catalogCards = (page: Page) => page.locator("[data-catalog-item]");
-const catalogStatus = (page: Page) => page.locator('span[role="status"]');
+const catalogStatus = (page: Page) => page.locator("[data-catalog-status]");
 const usesDesktopProfileLayout = (page: Page) =>
   (page.viewportSize()?.width ?? 0) >= 1280;
 

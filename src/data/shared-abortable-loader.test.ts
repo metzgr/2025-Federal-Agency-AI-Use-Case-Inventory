@@ -81,10 +81,17 @@ describe("createSharedAbortableLoader", () => {
   });
 
   it("does not cache failures and honors a pre-aborted signal", async () => {
+    const loadSignals: AbortSignal[] = [];
     const loadResource = vi
       .fn<(signal: AbortSignal) => Promise<string>>()
-      .mockRejectedValueOnce(new Error("network unavailable"))
-      .mockResolvedValueOnce("recovered");
+      .mockImplementationOnce((signal) => {
+        loadSignals.push(signal);
+        return Promise.reject(new Error("network unavailable"));
+      })
+      .mockImplementationOnce((signal) => {
+        loadSignals.push(signal);
+        return Promise.resolve("recovered");
+      });
     const loader = createSharedAbortableLoader(loadResource);
 
     await expect(
@@ -93,6 +100,8 @@ describe("createSharedAbortableLoader", () => {
     await expect(loader.load(new AbortController().signal)).resolves.toBe(
       "recovered",
     );
+    expect(loadSignals[0]?.aborted).toBe(true);
+    expect(loadSignals[1]?.aborted).toBe(false);
 
     const controller = new AbortController();
     controller.abort();
