@@ -6,18 +6,43 @@ Federal agencies, with limited exceptions, are required to conduct annual invent
 Of note, OMB compiled this repository from agencies’ publicly available inventories. A link to each of those agency-hosted inventories is provided in the Data Sourcing Summary file in the Validation folder. For questions about this repository, please contact the maintainers at OFCIO_AI@omb.eop.gov. For agency or use case-specific inquiries, please contact the relevant agency.
 
 ## Local Catalog App
-This repository now includes a Vite/React catalog for browsing the CSV data by use case, agency, topic, stage, classification, and high-impact status.
+This repository includes a responsive Vite/React catalog and profile experience
+for the published CSV data. The catalog exposes all 3,611 individually reported
+AI use cases plus the 468 consolidated commercial off-the-shelf (COTS) rows
+where an agency affirmatively reported use. The two reporting models remain
+clearly labeled and can be searched or filtered by reporting type and agency;
+individual records can also be filtered by topic, stage, classification, and
+high-impact status.
+
+Local development requires Node.js 20 or newer and pnpm 10.
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 If another Vite app is already using the default port, run:
 
 ```bash
-npm run dev -- --port 5187 --strictPort
+pnpm dev -- --port 5187 --strictPort
 ```
+
+The root URL redirects to `/catalog`. Full records are available at
+`/profiles/:profileId`, with profile sections encoded in the URL hash. Run the
+complete local quality gate with:
+
+```bash
+pnpm test
+pnpm test:e2e
+pnpm typecheck
+pnpm build
+```
+
+The UI is connected to the repository CSVs through a typed data-source adapter;
+pages and components do not consume raw CSV rows. See [INTEGRATION.md](./INTEGRATION.md)
+and [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) for the adapter and presentation
+contracts. UI-shell source licensing and separately licensed font notices are
+documented in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
 ## Repository Structure
 - Reporting Instructions

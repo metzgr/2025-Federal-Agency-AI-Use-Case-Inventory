@@ -7,4 +7,10 @@ out/
 dist/
 .vercel/
 tsconfig.tsbuildinfo
-node_modules
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.local
+*.log
+.DS_Store
