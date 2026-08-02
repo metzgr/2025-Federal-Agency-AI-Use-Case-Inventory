@@ -31,69 +31,37 @@ import {
   createAbortError,
   createSharedAbortableLoader,
 } from "./shared-abortable-loader";
+import {
+  agencySourceShortLabel,
+  buildFederalInventoryDomainDataset,
+  clean,
+  compact,
+  COTS_STAGE,
+  FederalInventoryDataError,
+  fingerprint,
+  formatOperationalDate,
+  normalizeInventorySearchText,
+  NOT_REPORTED,
+  parseReportedList,
+  safeHttpUrl,
+  stableToken,
+  type CotsSourceRow as CotsRow,
+  type FederalInventoryAgencyCategory as AgencyCategory,
+  type FederalInventoryRecordKind as RecordKind,
+  type IndividualSourceRow as IndividualRow,
+  type PapaParser,
+} from "./federal-inventory-domain";
+
+export {
+  FederalInventoryDataError,
+  fingerprint,
+  normalizeInventorySearchText,
+} from "./federal-inventory-domain";
 
 const MAX_PAGE_SIZE = 100;
-const NOT_REPORTED = "not-reported";
-const COTS_STAGE = "cots-not-applicable";
 const AGENCY_SERVICES_TAB = "services";
 const BUREAU_NOT_REPORTED = "Bureau/component not reported";
 const PRODUCT_NOT_REPORTED = "Product/service not reported";
-
-const INDIVIDUAL_FIELDS = [
-  "agency",
-  "agency_name",
-  "id",
-  "use_case_name",
-  "agency_bureau",
-  "contact_email",
-  "is_withheld",
-  "development_stage",
-  "is_high_impact",
-  "HI_justification",
-  "topic_area",
-  "classification",
-  "problem_solved",
-  "benefits",
-  "system_outputs",
-  "operational_date",
-  "contracting_usage",
-  "vendor_name",
-  "have_ato",
-  "system_name_ato",
-  "data_description",
-  "link_to_data",
-  "has_pii",
-  "pia_url",
-  "demographic_features",
-  "has_custom_code",
-  "code_url",
-  "hi_testing_conducted",
-  "hi_assessment_completed",
-  "hi_potential_impacts",
-  "hi_independent_review",
-  "hi_ongoing_monitoring",
-  "hi_training_established",
-  "hi_failsafe_presence",
-  "hi_appeal_process",
-  "hi_public_consultation",
-] as const;
-
-const COTS_FIELDS = [
-  "Agency",
-  "AI Use Case",
-  "Agency Use (Y/N)?",
-  "Name of Commercial Product or Service Used",
-  "Estimated # of Licenses/Users",
-] as const;
-
-type IndividualField = (typeof INDIVIDUAL_FIELDS)[number];
-type CotsField = (typeof COTS_FIELDS)[number];
-type IndividualRow = Record<IndividualField, string>;
-type CotsRow = Record<CotsField, string>;
-type PapaParser = Pick<typeof import("papaparse"), "parse">;
-
-type RecordKind = "individual" | "cots";
-type AgencyCategory = "cfo-act" | "non-cfo-act";
 
 interface EvidenceSegment {
   id: string;
@@ -185,111 +153,6 @@ const FACET_DEFINITIONS: FacetDefinition[] = [
   },
 ];
 
-const AGENCY_ALIASES: Record<string, string> = {
-  "Committee for Purchase From People Who Are Blind or Significantly Disabled":
-    "Committee for Purchase from People Who Are Blind or Significantly Disabled",
-  "Department of Treasury": "Department of the Treasury",
-  "Department of Veteran Affairs-OIG":
-    "Department of Veterans Affairs Office of the Inspector General",
-  "Export-Import Bank of the U.S.": "Export-Import Bank of the United States",
-  "Federal Reserve Board of Governors": "Federal Reserve Board",
-  "National Endowment of the Arts": "National Endowment for the Arts",
-  "United States Election Assistance Commission": "Election Assistance Commission",
-  "United States International Trade Commission":
-    "U.S. International Trade Commission",
-  "United States Office of Special Counsel": "Office of Special Counsel",
-  "United States Trade and Development Agency":
-    "U.S. Trade and Development Agency",
-};
-
-/** Agencies named in 31 U.S.C. 901(b), plus the current Defense name alias. */
-const CFO_ACT_AGENCIES = new Set([
-  "Agency for International Development",
-  "Department of Agriculture",
-  "Department of Commerce",
-  "Department of Defense",
-  "Department of Education",
-  "Department of Energy",
-  "Department of Health and Human Services",
-  "Department of Homeland Security",
-  "Department of Housing and Urban Development",
-  "Department of Justice",
-  "Department of Labor",
-  "Department of State",
-  "Department of Transportation",
-  "Department of Veterans Affairs",
-  "Department of War",
-  "Department of the Interior",
-  "Department of the Treasury",
-  "Environmental Protection Agency",
-  "General Services Administration",
-  "National Aeronautics and Space Administration",
-  "National Science Foundation",
-  "Nuclear Regulatory Commission",
-  "Office of Personnel Management",
-  "Small Business Administration",
-  "Social Security Administration",
-]);
-
-const AGENCY_ABBREVIATIONS: Record<string, string> = {
-  "Agency for International Development": "USAID",
-  "Committee for Purchase from People Who Are Blind or Significantly Disabled":
-    "ABILITYONE",
-  "Commodity Futures Trading Commission": "CFTC",
-  "Court Services and Offender Supervision Agency": "CSOSA",
-  "Department of Agriculture": "USDA",
-  "Department of Commerce": "DOC",
-  "Department of Defense": "DOD",
-  "Department of Education": "ED",
-  "Department of Energy": "DOE",
-  "Department of Health and Human Services": "HHS",
-  "Department of Homeland Security": "DHS",
-  "Department of Housing and Urban Development": "HUD",
-  "Department of Justice": "DOJ",
-  "Department of Labor": "DOL",
-  "Department of State": "STATE",
-  "Department of Transportation": "DOT",
-  "Department of Veterans Affairs": "VA",
-  "Department of Veterans Affairs Office of the Inspector General": "VA OIG",
-  "Department of War": "DOW",
-  "Department of the Interior": "DOI",
-  "Department of the Treasury": "TREAS",
-  "Election Assistance Commission": "EAC",
-  "Environmental Protection Agency": "EPA",
-  "Export-Import Bank of the United States": "EXIM",
-  "Farm Credit Administration": "FCA",
-  "Federal Communications Commission": "FCC",
-  "Federal Deposit Insurance Corporation": "FDIC",
-  "Federal Energy Regulatory Commission": "FERC",
-  "Federal Housing Finance Agency": "FHFA",
-  "Federal Labor Relations Authority": "FLRA",
-  "Federal Reserve Board": "FRB",
-  "Federal Trade Commission": "FTC",
-  "General Services Administration": "GSA",
-  "Morris K. Udall and Stewart L. Udall Foundation": "UDALL",
-  "National Aeronautics and Space Administration": "NASA",
-  "National Archives and Records Administration": "NARA",
-  "National Credit Union Administration": "NCUA",
-  "National Endowment for the Arts": "NEA",
-  "National Endowment for the Humanities": "NEH",
-  "National Indian Gaming Commission": "NIGC",
-  "National Labor Relations Board": "NLRB",
-  "National Science Foundation": "NSF",
-  "National Transportation Safety Board": "NTSB",
-  "Nuclear Regulatory Commission": "NRC",
-  "Occupational Safety and Health Review Commission": "OSHRC",
-  "Office of Personnel Management": "OPM",
-  "Office of Special Counsel": "OSC",
-  "Pension Benefit Guaranty Corporation": "PBGC",
-  "Securities and Exchange Commission": "SEC",
-  "Small Business Administration": "SBA",
-  "Social Security Administration": "SSA",
-  "Surface Transportation Board": "STB",
-  "Tennessee Valley Authority": "TVA",
-  "U.S. International Trade Commission": "USITC",
-  "U.S. Trade and Development Agency": "USTDA",
-};
-
 const STAGE_ORDER: Record<string, number> = {
   deployed: 0,
   pilot: 1,
@@ -298,96 +161,6 @@ const STAGE_ORDER: Record<string, number> = {
   [NOT_REPORTED]: 4,
   [COTS_STAGE]: 5,
 };
-
-export class FederalInventoryDataError extends Error {
-  readonly code: "INVALID_REQUEST" | "NOT_FOUND" | "INVALID_DATA";
-
-  constructor(
-    code: "INVALID_REQUEST" | "NOT_FOUND" | "INVALID_DATA",
-    message: string,
-  ) {
-    super(message);
-    this.name = "FederalInventoryDataError";
-    this.code = code;
-  }
-}
-
-function clean(value: unknown): string {
-  return typeof value === "string"
-    ? value.normalize("NFKC").replace(/\r\n?/g, "\n").trim()
-    : "";
-}
-
-function compact(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
-
-export function normalizeInventorySearchText(value: string): string {
-  return value
-    .normalize("NFKC")
-    .toLocaleLowerCase("en-US")
-    .replace(/[\p{P}\p{S}]+/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function canonicalAgencyName(value: string): string {
-  return AGENCY_ALIASES[value] ?? value;
-}
-
-function agencyCategory(agencyName: string): AgencyCategory {
-  return CFO_ACT_AGENCIES.has(agencyName) ? "cfo-act" : "non-cfo-act";
-}
-
-function agencySourceShortLabel(
-  agencyName: string,
-  reportedAbbreviation = "",
-): string | undefined {
-  const configured = AGENCY_ABBREVIATIONS[agencyName];
-  if (configured) return configured;
-
-  const reported = compact(clean(reportedAbbreviation));
-  if (reported) return reported.toLocaleUpperCase("en-US");
-
-  return undefined;
-}
-
-function agencyAbbreviation(
-  agencyName: string,
-  reportedAbbreviation = "",
-): string {
-  const sourceShortLabel = agencySourceShortLabel(
-    agencyName,
-    reportedAbbreviation,
-  );
-  if (sourceShortLabel) return sourceShortLabel;
-
-  const initials = agencyName
-    .split(/\s+/)
-    .filter((part) => !/^(and|for|of|the)$/i.test(part))
-    .map((part) => part.replace(/[^A-Za-z0-9]/g, "")[0])
-    .filter(Boolean)
-    .join("")
-    .slice(0, 10)
-    .toLocaleUpperCase("en-US");
-  return initials || "AGENCY";
-}
-
-function stableToken(value: string): string {
-  const token = normalizeInventorySearchText(value).replace(/\s+/g, "-");
-  return token || "unknown";
-}
-
-/** Stable FNV-1a 64-bit fingerprint for source rows without usable IDs. */
-export function fingerprint(value: string): string {
-  let hash = 0xcbf29ce484222325n;
-  const bytes = new TextEncoder().encode(value);
-  for (const byte of bytes) {
-    hash ^= BigInt(byte);
-    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
-  }
-  return hash.toString(36);
-}
 
 function agencyProfileId(agencyId: string): string {
   return `agency:${agencyId}`;
@@ -418,79 +191,6 @@ function inventoryService(
       tabId: AGENCY_SERVICES_TAB,
     },
   };
-}
-
-function canonicalRow(
-  row: Record<string, string>,
-  fields: readonly string[],
-): string {
-  return fields.map((field) => compact(clean(row[field]))).join("\u001f");
-}
-
-function parseCsv<T extends Record<string, string>>(
-  parser: PapaParser,
-  csv: string,
-  expectedFields: readonly string[],
-  label: string,
-): T[] {
-  const result = parser.parse<T>(csv, {
-    header: true,
-    skipEmptyLines: true,
-    transformHeader: (header) => header.replace(/^\uFEFF/, "").trim(),
-  });
-  const fields = result.meta.fields ?? [];
-  const missing = expectedFields.filter((field) => !fields.includes(field));
-
-  if (missing.length > 0) {
-    throw new FederalInventoryDataError(
-      "INVALID_DATA",
-      `${label} is missing required columns: ${missing.join(", ")}`,
-    );
-  }
-  if (result.errors.length > 0) {
-    const first = result.errors[0];
-    throw new FederalInventoryDataError(
-      "INVALID_DATA",
-      `${label} could not be parsed (${first.code}: ${first.message})`,
-    );
-  }
-  return result.data;
-}
-
-function parseReportedList(value: string): string[] {
-  const source = clean(value);
-  if (!source || source === "[]") return [];
-  if (!source.startsWith("[") || !source.endsWith("]")) return [source];
-
-  const values: string[] = [];
-  const pattern = /'((?:\\.|[^'])*)'/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(source))) {
-    const item = match[1]
-      .replace(/\\n/g, "\n")
-      .replace(/\\'/g, "'")
-      .replace(/\\\\/g, "\\")
-      .trim();
-    if (item) values.push(item);
-  }
-  return values.length > 0 ? values : [source];
-}
-
-function formatOperationalDate(value: string): string {
-  return clean(value).replace(/\s+00:00:00$/, "");
-}
-
-function safeHttpUrl(value: string): string | undefined {
-  const href = clean(value);
-  if (!href || /\s/.test(href)) return undefined;
-  try {
-    const url = new URL(href);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.href
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function compactValues<T>(values: Array<T | undefined>): T[] {
@@ -1416,75 +1116,32 @@ function buildDataset(
   individualCsv: string,
   cotsCsv: string,
 ): InventoryDataset {
-  const individualRows = parseCsv<IndividualRow>(
+  const domain = buildFederalInventoryDomainDataset(
     parser,
     individualCsv,
-    INDIVIDUAL_FIELDS,
-    "Individual use case inventory",
-  );
-  const cotsRows = parseCsv<CotsRow>(
-    parser,
     cotsCsv,
-    COTS_FIELDS,
-    "Consolidated COTS inventory",
-  ).filter((row) => clean(row["Agency Use (Y/N)?"]) === "Y");
+  );
+  const records: InventoryRecord[] = domain.records.map((domainRecord) => {
+    const { id } = domainRecord;
+    const agencyId = domainRecord.agency.id;
+    const agencyName = domainRecord.agency.name;
 
-  const sourceKeyCounts = new Map<string, number>();
-  for (const row of individualRows) {
-    const agencyName = canonicalAgencyName(clean(row.agency_name));
-    const reportedId = clean(row.id);
-    if (reportedId) {
-      const key = `${agencyName}\u0000${reportedId}`;
-      sourceKeyCounts.set(key, (sourceKeyCounts.get(key) ?? 0) + 1);
-    }
-  }
-
-  const individualBases = individualRows.map((row) => {
-    const agencyName = canonicalAgencyName(clean(row.agency_name));
-    if (!agencyName) {
-      throw new FederalInventoryDataError(
-        "INVALID_DATA",
-        "An individual use case is missing its agency name.",
-      );
-    }
-    const reportedId = clean(row.id);
-    const rowFingerprint = fingerprint(canonicalRow(row, INDIVIDUAL_FIELDS));
-    const agencyKey = stableToken(agencyName);
-    const sourceKey = `${agencyName}\u0000${reportedId}`;
-    const base = reportedId
-      ? sourceKeyCounts.get(sourceKey) === 1
-        ? `individual:${agencyKey}:${stableToken(reportedId)}`
-        : `individual:${agencyKey}:${stableToken(reportedId)}:${rowFingerprint}`
-      : `individual:${agencyKey}:generated:${rowFingerprint}`;
-    return { row, agencyName, base };
-  });
-  const baseCounts = new Map<string, number>();
-  for (const { base } of individualBases) {
-    baseCounts.set(base, (baseCounts.get(base) ?? 0) + 1);
-  }
-  const baseOccurrences = new Map<string, number>();
-  const records: InventoryRecord[] = individualBases.map(
-    ({ row, agencyName, base }) => {
-      const occurrence = (baseOccurrences.get(base) ?? 0) + 1;
-      baseOccurrences.set(base, occurrence);
-      const id =
-        (baseCounts.get(base) ?? 0) > 1 ? `${base}:copy-${occurrence}` : base;
+    if (domainRecord.reportingType === "individual") {
+      const row = domainRecord.sourceRow;
       const { profile, evidence } = individualProfile(row, id, agencyName);
       const previewMetadata = individualPreviewMetadata(row, id);
-      const agencyId = stableToken(agencyName);
       const service = inventoryService(
         "individual",
         agencyId,
         row.agency_bureau,
       );
       const sourceShortLabel = agencySourceShortLabel(agencyName, row.agency);
-      const topic = clean(row.topic_area);
-      const classification = clean(row.classification);
-      const stage = clean(row.development_stage);
-      const impact = clean(row.is_high_impact);
-      const stageId = stage ? stableToken(stage) : NOT_REPORTED;
+      const topic = domainRecord.topic ?? "";
+      const classification = domainRecord.classification ?? "";
+      const stage = domainRecord.developmentStage ?? "";
+      const impact = domainRecord.highImpactDesignation ?? "";
       const spotlight = ["individual"];
-      if (impact === "High-impact") spotlight.push("high-impact");
+      if (domainRecord.highImpact) spotlight.push("high-impact");
       if (stage === "Pilot" || stage === "Deployed") {
         spotlight.push("pilot-deployed");
       }
@@ -1494,15 +1151,15 @@ function buildDataset(
         title: profile.title,
         agencyId,
         agencyName,
-        agencyCategory: agencyCategory(agencyName),
-        agencyAbbreviation: agencyAbbreviation(agencyName, row.agency),
-        stageId,
-        highImpact: impact === "High-impact",
+        agencyCategory: domainRecord.agency.category,
+        agencyAbbreviation: domainRecord.agency.abbreviation,
+        stageId: domainRecord.stageId,
+        highImpact: domainRecord.highImpact,
         filterValues: {
           "reporting-type": ["individual"],
           agency: [agencyId],
           topic: topic ? [stableToken(topic)] : [NOT_REPORTED],
-          stage: [stageId],
+          stage: [domainRecord.stageId],
           impact: impact ? [stableToken(impact)] : [NOT_REPORTED],
           classification: classification
             ? [stableToken(classification)]
@@ -1524,20 +1181,10 @@ function buildDataset(
         ),
         profile,
       };
-    },
-  );
-
-  for (const row of cotsRows) {
-    const agencyName = canonicalAgencyName(clean(row.Agency));
-    const agencyId = stableToken(agencyName);
-    const task = clean(row["AI Use Case"]);
-    if (!agencyName || !task) {
-      throw new FederalInventoryDataError(
-        "INVALID_DATA",
-        "A consolidated COTS use is missing its agency or task.",
-      );
     }
-    const id = `cots:${stableToken(agencyName)}:${fingerprint(task)}`;
+
+    const row = domainRecord.sourceRow;
+    const task = domainRecord.title;
     const { profile, evidence } = cotsProfile(row, id, agencyName);
     const previewMetadata = cotsPreviewMetadata(row, id);
     const service = inventoryService(
@@ -1546,14 +1193,14 @@ function buildDataset(
       row["Name of Commercial Product or Service Used"],
     );
     const sourceShortLabel = agencySourceShortLabel(agencyName);
-    records.push({
+    return {
       id,
       kind: "cots",
       title: task,
       agencyId,
       agencyName,
-      agencyCategory: agencyCategory(agencyName),
-      agencyAbbreviation: agencyAbbreviation(agencyName),
+      agencyCategory: domainRecord.agency.category,
+      agencyAbbreviation: domainRecord.agency.abbreviation,
       stageId: COTS_STAGE,
       highImpact: false,
       filterValues: {
@@ -1573,8 +1220,8 @@ function buildDataset(
       service,
       item: itemFromProfile(profile, "cots", service, sourceShortLabel),
       profile,
-    });
-  }
+    };
+  });
 
   const recordsById = new Map(records.map((record) => [record.id, record]));
   if (recordsById.size !== records.length) {
@@ -1624,7 +1271,9 @@ function buildDataset(
   for (const record of records) {
     register("agency", record.filterValues.agency[0], record.agencyName);
   }
-  for (const { row } of individualBases) {
+  for (const domainRecord of domain.records) {
+    if (domainRecord.reportingType !== "individual") continue;
+    const row = domainRecord.sourceRow;
     const values: Array<[string, string]> = [
       ["topic", clean(row.topic_area)],
       ["stage", clean(row.development_stage)],
