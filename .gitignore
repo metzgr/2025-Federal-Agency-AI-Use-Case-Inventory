@@ -4,6 +4,7 @@ documents/
 node_modules/
 .next/
 out/
+dist/
 .vercel/
 tsconfig.tsbuildinfo
 node_modules

@@ -5,6 +5,20 @@ This 2025 Federal Agency Artificial Intelligence (AI) Use Case Inventory reposit
 Federal agencies, with limited exceptions, are required to conduct annual inventories of their AI use cases and make this information publicly available. Federal agencies are to post a machine-readable CSV of all publicly releasable use cases on their agency’s website. For more information, please review the Reporting Instructions folder for OMB’s guidance to agencies.
 Of note, OMB compiled this repository from agencies’ publicly available inventories. A link to each of those agency-hosted inventories is provided in the Data Sourcing Summary file in the Validation folder. For questions about this repository, please contact the maintainers at OFCIO_AI@omb.eop.gov. For agency or use case-specific inquiries, please contact the relevant agency.
 
+## Local Catalog App
+This repository now includes a Vite/React catalog for browsing the CSV data by use case, agency, topic, stage, classification, and high-impact status.
+
+```bash
+npm install
+npm run dev
+```
+
+If another Vite app is already using the default port, run:
+
+```bash
+npm run dev -- --port 5187 --strictPort
+```
+
 ## Repository Structure
 - Reporting Instructions
   - Guidance_on_2025_Agency_Artificial_Intelligence_Reporting.pdf
