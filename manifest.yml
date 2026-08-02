@@ -1,0 +1,15 @@
+applications:
+  - name: ((app_name))
+    path: .cf-dist
+    instances: ((instances))
+    memory: ((memory))
+    disk-quota: ((disk_quota))
+    buildpacks:
+      - nodejs_buildpack
+    command: node server/index.js
+    health-check-type: http
+    health-check-http-endpoint: /api/health
+    routes:
+      - route: ((route))
+    env:
+      NODE_ENV: production

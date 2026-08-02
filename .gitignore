@@ -5,6 +5,8 @@ node_modules/
 .next/
 out/
 dist/
+dist-server/
+.cf-dist/
 .vercel/
 tsconfig.tsbuildinfo
 coverage/
@@ -12,5 +14,6 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 *.local
+manifest-vars.local.yml
 *.log
 .DS_Store

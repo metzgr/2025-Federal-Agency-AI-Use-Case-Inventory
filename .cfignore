@@ -1,0 +1,11 @@
+.git/
+.github/
+.cf-dist/
+node_modules/
+dist-server/*.map
+Data/*.xls
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
