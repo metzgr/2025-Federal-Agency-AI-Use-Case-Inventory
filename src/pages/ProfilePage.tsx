@@ -42,7 +42,10 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { shellConfig, targetFromProfileHash } from "@/config";
-import { useShellCapabilities, useUiShellDataSource } from "@/data";
+import {
+  useShellCapabilities,
+  useUiShellDataSource,
+} from "@/data/data-source-provider";
 import { badgeToneClass, displayTitle, safeContentHref } from "@/lib/content-display";
 import { targetHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";

@@ -21,9 +21,11 @@ import { shellConfig } from "@/config";
 import {
   exportFederalInventoryCatalogCsv,
   FEDERAL_INVENTORY_CSV_FILENAME,
+} from "@/data/federal-inventory-data-source";
+import {
   useShellCapabilities,
   useUiShellDataSource,
-} from "@/data";
+} from "@/data/data-source-provider";
 import {
   parseCatalogUrlState,
   setCatalogFilterParam,

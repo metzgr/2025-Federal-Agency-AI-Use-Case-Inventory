@@ -31,7 +31,7 @@ describe("App profile viewport", () => {
       </MemoryRouter>,
     );
 
-    const profileRoute = screen.getByTestId("profile-route");
+    const profileRoute = await screen.findByTestId("profile-route");
     const routeViewport = profileRoute.parentElement;
     const banner = container.querySelector<HTMLElement>("[data-usg-banner]");
     if (!routeViewport || !banner?.parentElement) {

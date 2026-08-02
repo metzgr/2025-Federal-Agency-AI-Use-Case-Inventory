@@ -17,6 +17,7 @@ import { CursorTooltip } from "@/components/ui/cursor-tooltip";
 import { displayTitle, displayTopicLabel } from "@/lib/content-display";
 import { escapedSearchPattern } from "@/lib/search-text";
 import { targetHref } from "@/lib/routes";
+import { preloadProfilePage } from "@/lib/profile-page-loader";
 import { cn } from "@/lib/utils";
 import type { CatalogItem, CatalogMatch, UiShellDataSource } from "@/types";
 
@@ -213,6 +214,8 @@ export function CatalogCard({
   return (
     <Card
       data-catalog-item={item.id}
+      onMouseEnter={preloadProfilePage}
+      onFocusCapture={preloadProfilePage}
       className={cn(
         "group/card relative flex min-w-0 flex-col overflow-hidden rounded-lg bg-transparent shadow-none transition-colors hover:border-taupe-400/70",
         searching

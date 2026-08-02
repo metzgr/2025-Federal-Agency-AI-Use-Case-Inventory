@@ -12,17 +12,15 @@ import {
   type ShellConfig,
 } from "../config";
 import type { UiShellDataSource } from "../types";
-import { mockDataSource } from "./mock-data-source";
 
-const UiShellDataContext = createContext<UiShellDataSource>(mockDataSource);
+const UiShellDataContext = createContext<UiShellDataSource | null>(null);
 
 export interface UiShellDataProviderProps extends PropsWithChildren {
-  /** Defaults to the demo adapter so the extracted shell runs immediately. */
-  dataSource?: UiShellDataSource;
+  dataSource: UiShellDataSource;
 }
 
 export function UiShellDataProvider({
-  dataSource = mockDataSource,
+  dataSource,
   children,
 }: UiShellDataProviderProps) {
   return (
@@ -32,9 +30,13 @@ export function UiShellDataProvider({
   );
 }
 
-/** The configured adapter; outside a provider this is the demo adapter. */
+/** Return the explicitly configured production or test adapter. */
 export function useUiShellDataSource(): UiShellDataSource {
-  return useContext(UiShellDataContext);
+  const dataSource = useContext(UiShellDataContext);
+  if (!dataSource) {
+    throw new Error("useUiShellDataSource must be used within UiShellDataProvider.");
+  }
+  return dataSource;
 }
 
 export function useShellCapabilities(
@@ -46,4 +48,3 @@ export function useShellCapabilities(
     [config, dataSource],
   );
 }
-

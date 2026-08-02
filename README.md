@@ -44,6 +44,11 @@ and [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) for the adapter and presentation
 contracts. UI-shell source licensing and separately licensed font notices are
 documented in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
+Production builds emit the two inventories as independently cacheable CSV
+assets instead of embedding them in startup JavaScript. `pnpm build` also
+enforces a 500 KB JavaScript chunk budget and verifies that inventory rows have
+not leaked back into a script bundle.
+
 ## Repository Structure
 - Reporting Instructions
   - Guidance_on_2025_Agency_Artificial_Intelligence_Reporting.pdf

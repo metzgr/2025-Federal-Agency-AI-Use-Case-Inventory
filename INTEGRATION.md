@@ -11,6 +11,13 @@ reported records and only affirmative consolidated COTS uses, and is passed
 explicitly to `UiShellDataProvider`. The mock adapter remains test-only and is
 never a production fallback.
 
+The production adapter imports the CSVs as emitted asset URLs and loads them
+only when a data-source method is first called. Concurrent callers share one
+load, each caller retains independent cancellation, failed loads remain
+retryable, and only a successfully built dataset is cached. Keep this boundary:
+using Vite `?raw` imports would serialize more than 3 MB of inventory text into
+startup JavaScript and restore a long module-evaluation task before first paint.
+
 ## Architecture
 
 ```text

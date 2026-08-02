@@ -1721,6 +1721,16 @@ const datasetLoader = createSharedAbortableLoader(
   },
 );
 
+const preloadController = new AbortController();
+
+/** Begin the one production dataset load without delaying the application shell. */
+export function preloadFederalInventoryData(): void {
+  void datasetLoader.load(preloadController.signal).catch(() => {
+    // The foreground request receives the same typed failure. The shared
+    // loader deliberately leaves failures uncached so its retry can refetch.
+  });
+}
+
 async function runWithSignal<T>(
   signal: AbortSignal,
   operation: () => T | Promise<T>,
