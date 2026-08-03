@@ -89,7 +89,7 @@ export default function CatalogPage() {
   const requestedCriteriaKey = `${searching ? normalizedQuery : ""}|${JSON.stringify(filters)}|${sort}`;
 
   useEffect(() => {
-    document.title = `${shellConfig.brand.catalogTitle} · ${shellConfig.brand.name}`;
+    document.title = `Catalog • ${shellConfig.brand.name}`;
   }, []);
 
   useEffect(() => {

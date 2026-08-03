@@ -42,6 +42,7 @@ export interface ShellConfig {
     noResultsDescription: string;
     catalogError: string;
     profileError: string;
+    apiDocsError: string;
     retry: string;
   };
   catalog: {
@@ -59,8 +60,10 @@ export interface ShellConfig {
   routes: {
     catalogPath: string;
     profilePath: string;
+    apiDocsPath: string;
     catalog: () => string;
     profile: (target: EntityTarget) => string;
+    apiDocs: () => string;
   };
   actions: ShellActions;
 }
@@ -105,6 +108,7 @@ export const shellConfig: ShellConfig = {
   },
   navigation: [
     { id: "catalog", label: "Catalog", href: "/catalog" },
+    { id: "api-docs", label: "API Docs", href: "/api" },
   ],
   labels: {
     searchPlaceholder: "Search federal AI use cases",
@@ -112,6 +116,7 @@ export const shellConfig: ShellConfig = {
     noResultsDescription: "Try a broader search or remove a filter.",
     catalogError: "The catalog could not be loaded.",
     profileError: "This profile could not be loaded.",
+    apiDocsError: "The API documentation could not be loaded.",
     retry: "Try again",
   },
   catalog: {
@@ -138,8 +143,10 @@ export const shellConfig: ShellConfig = {
   routes: {
     catalogPath: "/catalog",
     profilePath: "/profiles/:profileId",
+    apiDocsPath: "/api",
     catalog: () => "/catalog",
     profile: profileRoute,
+    apiDocs: () => "/api",
   },
   actions: {},
 };

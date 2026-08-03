@@ -1,5 +1,5 @@
 import { MenuIcon } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,8 @@ import {
 import { shellConfig } from "@/config";
 
 export function AppNavigation() {
+  const location = useLocation();
+
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -37,7 +39,9 @@ export function AppNavigation() {
             <SheetClose asChild key={item.id}>
               <Link
                 to={item.href}
-                aria-current={item.id === "catalog" ? "page" : undefined}
+                aria-current={
+                  location.pathname === item.href ? "page" : undefined
+                }
                 className="border-b px-6 py-4 font-cond text-lg font-semibold leading-none transition-colors hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 {item.label}

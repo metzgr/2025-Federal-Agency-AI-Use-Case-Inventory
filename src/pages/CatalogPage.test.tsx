@@ -233,6 +233,13 @@ function renderCatalog(
 }
 
 describe("CatalogPage", () => {
+  it("uses the exact catalog browser title", () => {
+    renderCatalog(createMockDataSource());
+    expect(document.title).toBe(
+      "Catalog • Federal AI Use Case Inventory",
+    );
+  });
+
   it("reserves honest facet, stat, and distribution geometry while loading", () => {
     const base = createMockDataSource();
     const dataSource: UiShellDataSource = {

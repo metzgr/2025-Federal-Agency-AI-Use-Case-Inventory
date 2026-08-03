@@ -16,11 +16,34 @@ vi.mock("@/pages/ProfilePage", () => ({
   ),
 }));
 
+vi.mock("@/lib/api-docs-page-loader", () => ({
+  loadApiDocsPage: () =>
+    Promise.resolve({
+      default: () => <div data-testid="api-docs-route">API documentation</div>,
+    }),
+}));
+
 import App from "./App";
 
 afterEach(cleanup);
 
 describe("App profile viewport", () => {
+  it("serves the exact API documentation route with the prototype banner", async () => {
+    render(
+      <MemoryRouter
+        initialEntries={["/api"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId("api-docs-route")).toBeVisible();
+    expect(
+      screen.getByText("A prototype from the U.S. Strategy Data Project"),
+    ).toBeVisible();
+  });
+
   it("allocates the remaining viewport and collapses the banner from profile-pane scroll", async () => {
     const { container } = render(
       <MemoryRouter

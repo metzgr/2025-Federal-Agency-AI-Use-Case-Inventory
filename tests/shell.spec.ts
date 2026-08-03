@@ -56,6 +56,50 @@ test.afterEach(async ({ page }) => {
   expect(runtimeErrors.get(page) || []).toEqual([]);
 });
 
+test("serves agent-ready API documentation without loading catalog data", async ({
+  page,
+  request,
+}) => {
+  const inventoryRequests: string[] = [];
+  page.on("request", (networkRequest) => {
+    if (/2025_(?:individually_reported|consolidated_COTS).*\.csv/.test(networkRequest.url())) {
+      inventoryRequests.push(networkRequest.url());
+    }
+  });
+
+  await page.goto("/api");
+
+  await expect(page).toHaveTitle(
+    "API Docs • Federal AI Use Case Inventory",
+  );
+  await expect(page.getByLabel("Prototype notice")).toContainText(
+    "A prototype from the U.S. Strategy Data Project",
+  );
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Federal AI Use Case Data API",
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("/api/v1/use-cases", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "OpenAPI" })).toHaveAttribute(
+    "href",
+    "/api/openapi.json",
+  );
+  expect(inventoryRequests).toEqual([]);
+
+  const health = await request.get("/api/health");
+  expect(health.ok()).toBe(true);
+  await expect(health.json()).resolves.toMatchObject({
+    status: "ok",
+    record_count: 4_079,
+  });
+
+  const unknown = await request.get("/api/v1/not-real");
+  expect(unknown.status()).toBe(404);
+  expect(unknown.headers()["content-type"]).toContain("application/json");
+});
+
 test("keeps catalog criteria and the open use case in a shareable URL", async ({
   page,
 }) => {
@@ -133,7 +177,7 @@ test("opens an individual bureau profile, previews a related use case, and prese
   await page.goto("/catalog");
 
   await expect(page).toHaveTitle(
-    "AI Use Case Catalog · Federal AI Use Case Inventory",
+    "Catalog • Federal AI Use Case Inventory",
   );
   await expect(page.getByLabel("Prototype notice")).toContainText(
     "A prototype from the U.S. Strategy Data Project",

@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import App from "@/App";
+import { shellConfig } from "@/config";
 import { UiShellDataProvider } from "@/data/data-source-provider";
 import {
   federalInventoryDataSource,
@@ -20,4 +21,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   </React.StrictMode>,
 );
 
-preloadFederalInventoryData();
+if (window.location.pathname !== shellConfig.routes.apiDocsPath) {
+  preloadFederalInventoryData();
+}

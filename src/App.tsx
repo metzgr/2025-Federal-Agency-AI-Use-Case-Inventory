@@ -3,28 +3,29 @@ import { matchPath, Navigate, Route, Routes, useLocation } from "react-router-do
 
 import { shellConfig } from "@/config";
 import { UsgBanner } from "@/components/shell/UsgBanner";
+import { Button } from "@/components/ui/button";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { loadApiDocsPage } from "@/lib/api-docs-page-loader";
 import { loadProfilePage } from "@/lib/profile-page-loader";
 import CatalogPage from "@/pages/CatalogPage";
 
 const ProfilePage = lazy(loadProfilePage);
+const ApiDocsPage = lazy(loadApiDocsPage);
 
-function ProfilePageFallback() {
+function LazyPageFallback({ label }: { label: string }) {
   return (
     <div
       className="flex min-h-[50vh] items-center justify-center"
       role="status"
-      aria-label="Loading profile"
+      aria-label={label}
     >
-      <span
-        className="size-5 animate-spin rounded-full border-2 border-muted border-t-foreground motion-reduce:animate-none"
-        aria-hidden="true"
-      />
+      <LoadingSpinner className="size-5" decorative showLabel label={label} />
     </div>
   );
 }
 
-class ProfileRouteErrorBoundary extends Component<
-  { children: ReactNode },
+class LazyRouteErrorBoundary extends Component<
+  { children: ReactNode; message: string },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -41,15 +42,15 @@ class ProfileRouteErrorBoundary extends Component<
         role="alert"
       >
         <p className="text-sm text-muted-foreground">
-          {shellConfig.labels.profileError}
+          {this.props.message}
         </p>
-        <button
+        <Button
           type="button"
-          className="inline-flex h-9 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          variant="outline"
           onClick={() => window.location.reload()}
         >
           {shellConfig.labels.retry}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -79,13 +80,25 @@ export default function App() {
           <Route path="/" element={<Navigate to={shellConfig.routes.catalog()} replace />} />
           <Route path={shellConfig.routes.catalogPath} element={<CatalogPage />} />
           <Route
+            path={shellConfig.routes.apiDocsPath}
+            element={
+              <LazyRouteErrorBoundary message={shellConfig.labels.apiDocsError}>
+                <Suspense
+                  fallback={<LazyPageFallback label="Loading API documentation" />}
+                >
+                  <ApiDocsPage />
+                </Suspense>
+              </LazyRouteErrorBoundary>
+            }
+          />
+          <Route
             path={shellConfig.routes.profilePath}
             element={
-              <ProfileRouteErrorBoundary>
-                <Suspense fallback={<ProfilePageFallback />}>
+              <LazyRouteErrorBoundary message={shellConfig.labels.profileError}>
+                <Suspense fallback={<LazyPageFallback label="Loading profile" />}>
                   <ProfilePage />
                 </Suspense>
-              </ProfileRouteErrorBoundary>
+              </LazyRouteErrorBoundary>
             }
           />
           <Route path="*" element={<Navigate to={shellConfig.routes.catalog()} replace />} />

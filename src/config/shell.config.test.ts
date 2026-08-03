@@ -33,6 +33,12 @@ describe("shell configuration", () => {
       "468 affirmative consolidated COTS uses",
     );
     expect(shellConfig.actions).toEqual({});
+    expect(shellConfig.navigation).toContainEqual({
+      id: "api-docs",
+      label: "API Docs",
+      href: "/api",
+    });
+    expect(shellConfig.routes.apiDocs()).toBe("/api");
   });
 
   it("encodes profile IDs and stable deep-link selections", () => {
