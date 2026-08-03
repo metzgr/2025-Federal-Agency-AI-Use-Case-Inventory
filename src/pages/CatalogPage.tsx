@@ -403,12 +403,6 @@ export default function CatalogPage() {
                 {exportError}
               </p>
             ) : null}
-            {normalizedQuery.length > 0 && !searching ? (
-              <p className="mt-2 px-6 text-xs text-muted-foreground sm:px-10">
-                Enter at least {shellConfig.catalog.minimumQueryLength}{" "}
-                characters to search.
-              </p>
-            ) : null}
           </div>
 
           <div className="flex flex-col gap-6 px-6 py-6 sm:px-10">
