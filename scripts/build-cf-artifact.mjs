@@ -71,7 +71,7 @@ const packageJson = {
   private: true,
   version: "1.0.0",
   type: "module",
-  engines: { node: ">=22 <23" },
+  engines: { node: "22.x" },
   scripts: { start: "node server/index.js" },
 };
 const cfIgnore = await readFile(resolve(repositoryRoot, ".cfignore"), "utf8");
