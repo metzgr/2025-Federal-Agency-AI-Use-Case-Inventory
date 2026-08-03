@@ -41,6 +41,32 @@ function LocationProbe() {
 }
 
 describe("ProfilePage agency profiles", () => {
+  it("shows only a spinner while the profile is loading", () => {
+    const base = createMockDataSource();
+    const dataSource: UiShellDataSource = {
+      ...base,
+      loadProfile: () => new Promise<ContentProfile>(() => undefined),
+    };
+
+    render(
+      <MemoryRouter
+        initialEntries={["/profiles/agency:pending"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <UiShellDataProvider dataSource={dataSource}>
+          <Routes>
+            <Route path="/profiles/:profileId" element={<ProfilePage />} />
+          </Routes>
+        </UiShellDataProvider>
+      </MemoryRouter>,
+    );
+
+    const status = screen.getByRole("status", { name: "Loading" });
+    expect(status.textContent).toBe("");
+    expect(status.querySelector("svg")).toHaveClass("animate-spin");
+    expect(screen.queryByText("Loading")).not.toBeInTheDocument();
+  });
+
   it("keeps the master agency in the sidebar and previews a service-scoped related card", async () => {
     const profileId = "agency:department-of-homeland-security";
     const nodeId = `${profileId}:node:individual:1mha4j0cs0ky2`;
@@ -275,7 +301,7 @@ describe("ProfilePage agency profiles", () => {
 
     const related = document.querySelector("[data-agency-related-catalog]");
     expect(related).toBeInTheDocument();
-    expect(related).toHaveClass("rise-in");
+    expect(related).not.toHaveClass("rise-in");
     const summary = document.querySelector("[data-agency-catalog-summary]");
     expect(summary).toBeInTheDocument();
     expect(

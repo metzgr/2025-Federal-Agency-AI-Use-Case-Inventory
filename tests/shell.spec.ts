@@ -305,6 +305,8 @@ test("opens an individual bureau profile, previews a related use case, and prese
 
   const related = page.locator("[data-agency-related-catalog]");
   const agencyCatalogSummary = page.locator("[data-agency-catalog-summary]");
+  await expect(related).not.toHaveClass(/rise-in/);
+  await expect(related).toHaveCSS("animation-name", "none");
   await expect(agencyCatalogSummary).toBeVisible();
   await expect(
     agencyCatalogSummary.getByRole("button", { name: "All, 83 items" }),

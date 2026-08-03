@@ -12,14 +12,25 @@ import CatalogPage from "@/pages/CatalogPage";
 const ProfilePage = lazy(loadProfilePage);
 const ApiDocsPage = lazy(loadApiDocsPage);
 
-function LazyPageFallback({ label }: { label: string }) {
+function LazyPageFallback({
+  label,
+  showLabel = true,
+}: {
+  label: string;
+  showLabel?: boolean;
+}) {
   return (
     <div
       className="flex min-h-[50vh] items-center justify-center"
       role="status"
       aria-label={label}
     >
-      <LoadingSpinner className="size-5" decorative showLabel label={label} />
+      <LoadingSpinner
+        className="size-5"
+        decorative
+        label={label}
+        showLabel={showLabel}
+      />
     </div>
   );
 }
@@ -95,7 +106,9 @@ export default function App() {
             path={shellConfig.routes.profilePath}
             element={
               <LazyRouteErrorBoundary message={shellConfig.labels.profileError}>
-                <Suspense fallback={<LazyPageFallback label="Loading profile" />}>
+                <Suspense
+                  fallback={<LazyPageFallback label="Loading" showLabel={false} />}
+                >
                   <ProfilePage />
                 </Suspense>
               </LazyRouteErrorBoundary>

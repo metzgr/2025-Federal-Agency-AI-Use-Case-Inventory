@@ -1046,6 +1046,7 @@ export default function ProfilePage() {
 
   const animateSelectedContent = Boolean(
     profile &&
+      !isAgencyProfile &&
       (profileEntrance?.profileId !== profile.id ||
         (!profileEntrance.consumed &&
           profileEntrance.selectionKey === selectionKey)),
@@ -1393,9 +1394,12 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[calc(100dvh-1.5rem)] items-center justify-center gap-2 text-sm text-muted-foreground xl:min-h-full" role="status">
+      <div
+        className="flex min-h-[calc(100dvh-1.5rem)] items-center justify-center text-muted-foreground xl:min-h-full"
+        role="status"
+        aria-label="Loading"
+      >
         <LoaderCircleIcon className="size-5 animate-spin" aria-hidden="true" />
-        Loading profile
       </div>
     );
   }
