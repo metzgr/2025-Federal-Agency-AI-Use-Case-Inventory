@@ -451,16 +451,11 @@ export default function CatalogPage() {
 
             {showInitialLoading ? (
               <div
-                className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"
+                className="flex min-h-64 items-center justify-center"
                 role="status"
                 aria-label="Loading"
               >
-                <LoadingSpinner
-                  className="size-5"
-                  decorative
-                  label="Loading"
-                  showLabel
-                />
+                <LoadingSpinner className="size-5" decorative />
               </div>
             ) : error && !catalog ? (
               <div

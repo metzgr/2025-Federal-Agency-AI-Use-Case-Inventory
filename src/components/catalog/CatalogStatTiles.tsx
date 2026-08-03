@@ -1,9 +1,38 @@
+import { useEffect, useState } from "react";
 import { CheckIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { CatalogStatFilter } from "@/types";
 
 const GRID_CLASS = "grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5";
+const MANUKA_FONT = '700 3rem "Manuka"';
+
+function useManukaFontReady() {
+  const [ready, setReady] = useState(() => {
+    if (typeof document === "undefined" || !("fonts" in document)) return true;
+    return document.fonts.check(MANUKA_FONT);
+  });
+
+  useEffect(() => {
+    if (ready || typeof document === "undefined" || !("fonts" in document)) {
+      return;
+    }
+
+    let active = true;
+    void document.fonts
+      .load(MANUKA_FONT)
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [ready]);
+
+  return ready;
+}
 
 export function CatalogStatTiles({
   stats,
@@ -14,6 +43,10 @@ export function CatalogStatTiles({
   activeId: string;
   onSelect: (stat: CatalogStatFilter) => void;
 }) {
+  const manukaFontReady = useManukaFontReady();
+
+  if (!manukaFontReady) return <CatalogStatTilesSkeleton />;
+
   return (
     <div
       className={GRID_CLASS}

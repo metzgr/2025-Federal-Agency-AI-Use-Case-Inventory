@@ -26,6 +26,8 @@ import type {
 
 import CatalogPage from "./CatalogPage";
 
+const originalDocumentFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+
 Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
   configurable: true,
   value: vi.fn(),
@@ -45,7 +47,14 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  if (originalDocumentFonts) {
+    Object.defineProperty(document, "fonts", originalDocumentFonts);
+  } else {
+    Reflect.deleteProperty(document, "fonts");
+  }
+});
 
 function catalogFixture(request: CatalogRequest): CatalogPageData {
   const selectedAgency = request.filters?.agency;
@@ -271,11 +280,51 @@ describe("CatalogPage", () => {
       within(rail).getByRole("heading", { name: "Classifications" }),
     ).toBeVisible();
     expect(within(rail).queryAllByRole("button")).toHaveLength(0);
-    expect(screen.getByText("Loading")).toBeVisible();
+    expect(screen.getByRole("status", { name: "Loading" })).toBeVisible();
+    expect(screen.queryByText("Loading")).not.toBeInTheDocument();
     expect(screen.queryByText("Loading catalog")).not.toBeInTheDocument();
     expect(
       document.querySelector('[data-slot="loading-spinner"] svg'),
     ).toHaveClass("animate-spin");
+  });
+
+  it("keeps stat tiles reserved until Mānuka is ready", async () => {
+    let resolveFont!: (faces: FontFace[]) => void;
+    const fontLoaded = new Promise<FontFace[]>((resolve) => {
+      resolveFont = resolve;
+    });
+    const load = vi.fn(() => fontLoaded);
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: {
+        check: vi.fn(() => false),
+        load,
+      },
+    });
+
+    const base = createMockDataSource();
+    renderCatalog({
+      ...base,
+      searchCatalog: async (request) => catalogFixture(request),
+    });
+
+    await screen.findByText("4,079 results");
+    expect(load).toHaveBeenCalledWith('700 3rem "Manuka"');
+    expect(
+      screen.queryByRole("group", { name: "Development stage filters" }),
+    ).not.toBeInTheDocument();
+    expect(
+      document.querySelector("[data-catalog-stats-loading]"),
+    ).toBeInTheDocument();
+
+    await act(async () => resolveFont([]));
+
+    expect(
+      await screen.findByRole("group", { name: "Development stage filters" }),
+    ).toBeVisible();
+    expect(
+      document.querySelector("[data-catalog-stats-loading]"),
+    ).not.toBeInTheDocument();
   });
 
   it("restores shareable criteria and an open use case from the URL", async () => {
