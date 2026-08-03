@@ -21,7 +21,7 @@ describe("AppNavigation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
 
-    expect(screen.getByRole("link", { name: "API Docs" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "API" })).toHaveAttribute(
       "aria-current",
       "page",
     );

@@ -108,7 +108,7 @@ export const shellConfig: ShellConfig = {
   },
   navigation: [
     { id: "catalog", label: "Catalog", href: "/catalog" },
-    { id: "api-docs", label: "API Docs", href: "/api" },
+    { id: "api-docs", label: "API", href: "/api" },
   ],
   labels: {
     searchPlaceholder: "Search federal AI use cases",

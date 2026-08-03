@@ -35,7 +35,7 @@ describe("shell configuration", () => {
     expect(shellConfig.actions).toEqual({});
     expect(shellConfig.navigation).toContainEqual({
       id: "api-docs",
-      label: "API Docs",
+      label: "API",
       href: "/api",
     });
     expect(shellConfig.routes.apiDocs()).toBe("/api");
