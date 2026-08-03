@@ -19,6 +19,7 @@ import type {
   DistributionGroup,
   EntityTarget,
   ProfileArticle,
+  ProfileCatalogRequest,
   ProfileNode,
   ProfilePreview,
   ProfileSearchPage,
@@ -1135,6 +1136,10 @@ function buildDataset(
         agencyId,
         row.agency_bureau,
       );
+      profile.redirectTarget = {
+        ...structuredClone(service.target),
+        previewId: id,
+      };
       const sourceShortLabel = agencySourceShortLabel(agencyName, row.agency);
       const topic = domainRecord.topic ?? "";
       const classification = domainRecord.classification ?? "";
@@ -1504,6 +1509,21 @@ function matchesForQuery(
   }));
 }
 
+function catalogItemForQuery(
+  record: InventoryRecord,
+  query: string,
+  matchPageSize = shellConfig.catalog.matchPageSize,
+): CatalogItem {
+  const matches = matchesForQuery(record, query);
+  return {
+    ...structuredClone(record.item),
+    filterValues: structuredClone(record.filterValues),
+    matchCount: matches.length,
+    initialMatches: matches.slice(0, matchPageSize),
+    nextMatchPage: matches.length > 0 ? 1 : 0,
+  };
+}
+
 function buildFacets(
   dataset: InventoryDataset,
   queryRecords: InventoryRecord[],
@@ -1801,16 +1821,9 @@ function catalogPageFor(
   const start = page * pageSize;
   const pageRecords = sorted.slice(start, start + pageSize);
   const matchPageSize = shellConfig.catalog.matchPageSize;
-  const items = pageRecords.map((record) => {
-    const matches = matchesForQuery(record, query);
-    return {
-      ...structuredClone(record.item),
-      filterValues: structuredClone(record.filterValues),
-      matchCount: matches.length,
-      initialMatches: matches.slice(0, matchPageSize),
-      nextMatchPage: matches.length > 0 ? 1 : 0,
-    };
-  });
+  const items = pageRecords.map((record) =>
+    catalogItemForQuery(record, query, matchPageSize),
+  );
   return {
     query,
     items,
@@ -1821,6 +1834,63 @@ function catalogPageFor(
     facets: buildFacets(dataset, queryRecords, request.filters),
     stats: buildStats(queryRecords, request.filters),
     distributions: buildDistributions(queryRecords, request.filters),
+  };
+}
+
+function profileCatalogPageFor(
+  dataset: InventoryDataset,
+  request: ProfileCatalogRequest,
+): CatalogPage {
+  const profile = profileById(dataset, request.profileId);
+  const agencyRecords = dataset.agencyRecordsByProfileId.get(profile.id);
+  if (!agencyRecords) {
+    throw new FederalInventoryDataError(
+      "INVALID_REQUEST",
+      `Profile "${profile.id}" does not expose a scoped catalog.`,
+    );
+  }
+  if (
+    request.articleId &&
+    !profile.articles.some((article) => article.id === request.articleId)
+  ) {
+    throw new FederalInventoryDataError(
+      "INVALID_REQUEST",
+      `Profile article "${request.articleId}" is not available in "${profile.id}".`,
+    );
+  }
+
+  const scopedRecords = request.articleId
+    ? agencyRecords.filter(
+        (record) => record.service.target.articleId === request.articleId,
+      )
+    : agencyRecords;
+  const query = compact(clean(request.query));
+  const terms = queryTerms(query);
+  const queryRecords = scopedRecords.filter((record) =>
+    recordMatchesQuery(record, terms),
+  );
+  const filtered = queryRecords.filter((record) =>
+    recordMatchesFilters(record, request.filters),
+  );
+  const sorted = sortRecords(filtered, request.sort);
+  const page = requestPage(request.page);
+  const pageSize = requestPageSize(
+    request.pageSize,
+    shellConfig.catalog.pageSize,
+  );
+  const start = page * pageSize;
+
+  return {
+    query,
+    items: sorted
+      .slice(start, start + pageSize)
+      .map((record) => catalogItemForQuery(record, query)),
+    total: sorted.length,
+    page,
+    pageSize,
+    hasMore: start + pageSize < sorted.length,
+    facets: buildFacets(dataset, queryRecords, request.filters),
+    stats: buildStats(queryRecords, request.filters),
   };
 }
 
@@ -2068,6 +2138,12 @@ export const federalInventoryDataSource: UiShellDataSource = {
         hydrateAgencyRelatedItems(dataset, profileById(dataset, profileId)),
       );
     });
+  },
+
+  searchProfileCatalog(request, signal) {
+    return runWithSignal(signal, async () =>
+      profileCatalogPageFor(await datasetLoader.load(signal), request),
+    );
   },
 
   searchProfile(request: ProfileSearchRequest, signal) {

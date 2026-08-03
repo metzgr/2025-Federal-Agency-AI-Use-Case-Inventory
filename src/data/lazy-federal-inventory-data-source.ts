@@ -52,6 +52,11 @@ export const lazyFederalInventoryDataSource: UiShellDataSource = {
       dataSource.loadProfile(profileId, signal),
     );
   },
+  searchProfileCatalog(request, signal) {
+    return withInventoryDataSource(signal, (dataSource) =>
+      dataSource.searchProfileCatalog!(request, signal),
+    );
+  },
   searchProfile(request, signal) {
     return withInventoryDataSource(signal, (dataSource) =>
       dataSource.searchProfile!(request, signal),

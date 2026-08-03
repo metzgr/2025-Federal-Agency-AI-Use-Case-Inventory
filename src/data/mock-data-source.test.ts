@@ -331,6 +331,7 @@ describe("optional capabilities", () => {
       catalogPreview: false,
       catalogDistributions: true,
       profileSearch: false,
+      profileCatalogSearch: false,
       catalogExport: false,
       profileShare: false,
     });

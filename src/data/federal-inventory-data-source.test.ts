@@ -331,6 +331,9 @@ describe("federal inventory adapter", () => {
     if (!federalInventoryDataSource.searchProfile) {
       throw new Error("Federal profile search is required.");
     }
+    if (!federalInventoryDataSource.searchProfileCatalog) {
+      throw new Error("Federal scoped catalog search is required.");
+    }
 
     const result = await federalInventoryDataSource.searchProfile(
       {
@@ -359,6 +362,25 @@ describe("federal inventory adapter", () => {
       title: agency,
       matchedField: "Agency",
     });
+
+    const catalogResult = await federalInventoryDataSource.searchProfileCatalog(
+      {
+        profileId: item.sourceTarget!.profileId,
+        articleId: item.sourceTarget!.articleId,
+        query: "Generating first drafts documents",
+        sort: "title-asc",
+      },
+      signal(),
+    );
+    expect(catalogResult.total).toBe(1);
+    expect(catalogResult.items[0]).toMatchObject({
+      id: item.id,
+      sourceTarget: item.sourceTarget,
+      matchCount: 1,
+    });
+    expect(catalogResult.items[0]?.initialMatches[0]?.excerpt).toContain(
+      "Generating first drafts",
+    );
   });
 
   it("filters COTS Y rows, high-impact records, and agency selections exactly", async () => {
@@ -732,6 +754,10 @@ describe("federal inventory adapter", () => {
       babelItem.id,
       signal(),
     );
+    expect(babel.redirectTarget).toEqual({
+      ...babelItem.sourceTarget,
+      previewId: babelItem.id,
+    });
     const sources = articleSources(babel);
     expect(sources.length).toBeGreaterThan(0);
     expect(sources.every((source) => /^https?:\/\//.test(source.href))).toBe(true);

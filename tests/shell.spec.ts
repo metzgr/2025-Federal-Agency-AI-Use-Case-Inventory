@@ -464,19 +464,25 @@ test("opens an individual bureau profile, previews a related use case, and prese
   } else {
     await expect(agencyFilters).toBeHidden();
     await profileSearch.fill("CBP");
-    const searchResults = page.getByRole("region", {
-      name: "Profile search results",
-    });
-    const cbpResult = searchResults
-      .getByRole("link")
-      .filter({ hasText: "CBP" })
-      .first();
-    await expect(cbpResult).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Profile search results" }),
+    ).toHaveCount(0);
+    const searchCard = related.locator("[data-catalog-item]").first();
+    await expect(searchCard).toBeVisible();
+    await expect(searchCard.locator("[data-match-count]")).toContainText(
+      "match",
+    );
+    await expect(searchCard.getByRole("listitem").first()).toBeVisible();
+    const cbpResult = searchCard.locator("[data-catalog-service-link]");
+    await expect(cbpResult).toHaveAttribute("href", sourceHref);
     await cbpResult.click();
   }
   await expect(page).toHaveURL(new URL(sourceHref, page.url()).toString());
   if (desktopProfile) await expect(cbpFilter).toBeFocused();
-  else await expect(profileSearch).toBeFocused();
+  else {
+    await profileSearch.fill("");
+    await expect(profileSearch).toBeFocused();
+  }
   await expect(highImpactSwitch).toBeChecked();
   await expect(
     agencyCatalogSummary.getByRole("button", { name: /^Deployed, / }),
@@ -496,6 +502,67 @@ test("opens an individual bureau profile, previews a related use case, and prese
   await expect(
     agencyCatalogSummary.getByRole("button", { name: /^Deployed, / }),
   ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("redirects an individual URL to its agency category preview and shows profile-search match cards", async ({
+  page,
+}) => {
+  const itemId =
+    "individual:department-of-health-and-human-services:generated:2zk2r2vd5r5sf";
+  const legacyHref = `/profiles/${encodeURIComponent(itemId)}`;
+
+  await page.goto(legacyHref);
+
+  const preview = page.getByRole("dialog");
+  await expect(preview).toBeVisible();
+  const redirected = new URL(page.url());
+  expect(decodeURIComponent(redirected.pathname)).toBe(
+    "/profiles/agency:department-of-health-and-human-services",
+  );
+  expect(redirected.searchParams.get("preview")).toBe(itemId);
+  const redirectedHash = new URLSearchParams(redirected.hash.slice(1));
+  expect(redirectedHash.get("node")).toMatch(
+    /^agency:department-of-health-and-human-services:node:individual:/,
+  );
+  expect(redirectedHash.get("article")).toMatch(
+    /^agency:department-of-health-and-human-services:article:individual:/,
+  );
+  expect(redirectedHash.get("tab")).toBe("services");
+  const title = (await preview.getByRole("heading").first().innerText()).trim();
+  await preview.getByRole("button", { name: "Close" }).click();
+  await expect(preview).toBeHidden();
+  await expect.poll(() => new URL(page.url()).searchParams.get("preview")).toBeNull();
+  await expect(
+    page.getByRole("heading", {
+      name: "Department of Health and Human Services",
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  const profileSearch = page.getByRole("textbox", {
+    name: "Search this profile",
+  });
+  await profileSearch.fill(title);
+  await expect(
+    page.getByRole("region", { name: "Profile search results" }),
+  ).toHaveCount(0);
+  const matchingCard = page.locator(`[data-catalog-item="${itemId}"]`);
+  await expect(matchingCard).toBeVisible();
+  await expect(matchingCard.locator("[data-match-count]")).toContainText(
+    "match",
+  );
+  await expect(matchingCard.getByRole("listitem").first()).toBeVisible();
+  await expect(
+    matchingCard.locator("[data-catalog-service-link]"),
+  ).toHaveAttribute("href", `${redirected.pathname}${redirected.hash}`);
+
+  await matchingCard
+    .locator('button[aria-label^="Preview Individual use case:"]')
+    .click();
+  await expect(preview).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("preview")).toBe(
+    itemId,
+  );
 });
 
 test("scopes a COTS product profile to its master agency and previews a related card", async ({
@@ -1213,16 +1280,16 @@ test("supports sparse profiles, keyboard navigation, and direct profile hashes",
       name: "Search this profile",
     });
     await profileSearch.fill(secondLabel);
-    const searchResults = page.getByRole("region", {
-      name: "Profile search results",
-    });
-    const secondResult = searchResults
-      .getByRole("link")
+    await expect(
+      page.getByRole("region", { name: "Profile search results" }),
+    ).toHaveCount(0);
+    const secondResult = related
+      .locator("[data-catalog-service-link]")
       .filter({ hasText: secondLabel })
       .first();
     await expect(secondResult).toBeVisible();
+    await expect(secondResult).toHaveAttribute("href", secondHref!);
     await secondResult.click();
-    await expect(profileSearch).toBeFocused();
   }
   await expect(page).toHaveURL(new URL(secondHref!, directHashUrl).toString());
   await expect(outline.locator('a[aria-current="page"]')).toHaveAttribute(

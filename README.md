@@ -34,10 +34,12 @@ pnpm dev:server
 pnpm dev:web --port 5187 --strictPort
 ```
 
-The root URL redirects to `/catalog`. Full records are available at
-`/profiles/:profileId`, with profile sections encoded in the URL hash. Public
-API documentation is available at `/api` on the same origin. Run the complete
-local quality gate with:
+The root URL redirects to `/catalog`. Agency profiles are available at
+`/profiles/:profileId`, with profile sections encoded in the URL hash and an
+optional `preview` query parameter for an open use-case slideout. Retained
+individual-record profile URLs resolve to that canonical agency/category
+location. Public API documentation is available at `/api` on the same origin.
+Run the complete local quality gate with:
 
 ```bash
 pnpm test

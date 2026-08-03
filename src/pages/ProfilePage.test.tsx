@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { UiShellDataProvider, createMockDataSource } from "@/data";
@@ -30,6 +30,15 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
+
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <output data-testid="location">
+      {`${location.pathname}${location.search}${location.hash}`}
+    </output>
+  );
+}
 
 describe("ProfilePage agency profiles", () => {
   it("keeps the master agency in the sidebar and previews a service-scoped related card", async () => {
@@ -496,6 +505,183 @@ describe("ProfilePage agency profiles", () => {
     expect(document.querySelector("[data-agency-profile]")).toHaveAttribute(
       "data-service-id",
       otherNodeId,
+    );
+  });
+
+  it("renders scoped catalog cards with match excerpts and shareable previews", async () => {
+    const profileId = "agency:example-agency";
+    const nodeId = `${profileId}:node:individual:service`;
+    const articleId = `${profileId}:article:individual:service`;
+    const sourceTarget: EntityTarget = {
+      profileId,
+      nodeId,
+      articleId,
+      tabId: "services",
+    };
+    const item: CatalogItem = {
+      id: "individual:example-agency:record-1",
+      kindId: "individual",
+      kindLabel: "Individual use case",
+      title: "Benefits navigator",
+      sourceLabel: "Example Agency",
+      byline: "Digital Service",
+      sourceTarget,
+      target: { profileId: "individual:example-agency:record-1" },
+      filterValues: {
+        stage: ["pilot"],
+        impact: ["not-high-impact"],
+      },
+      matchCount: 0,
+      initialMatches: [],
+    };
+    const matchedItem: CatalogItem = {
+      ...item,
+      matchCount: 1,
+      initialMatches: [
+        {
+          id: `${item.id}:match:problem`,
+          itemId: item.id,
+          label: "Overview",
+          title: "Problem addressed",
+          excerpt: "The navigator finds applicable benefit programs for residents.",
+          matchedField: "Problem addressed",
+          target: item.target,
+        },
+      ],
+      nextMatchPage: 1,
+    };
+    const profile: ContentProfile = {
+      id: profileId,
+      kindLabel: "Federal agency",
+      title: "Example Agency",
+      outline: [
+        {
+          id: nodeId,
+          label: "Digital Service",
+          kindLabel: "Bureau or component",
+          articleId,
+        },
+      ],
+      articles: [
+        {
+          id: articleId,
+          nodeId,
+          title: "Digital Service",
+          blocks: [],
+          relatedItems: [item],
+        },
+      ],
+      tabs: [{ id: "services", label: "Use cases", kind: "articles" }],
+      defaultTabId: "services",
+      defaultArticleId: articleId,
+    };
+    const base = createMockDataSource();
+    const searchProfileCatalog: NonNullable<
+      UiShellDataSource["searchProfileCatalog"]
+    > = vi.fn(async (request) => ({
+      query: request.query || "",
+      items: [matchedItem],
+      total: 1,
+      page: request.page ?? 0,
+      pageSize: request.pageSize ?? 30,
+      hasMore: false,
+      facets: [],
+      stats: [
+        { id: "all", label: "All", count: 1 },
+        {
+          id: "pilot",
+          label: "Pilot",
+          count: 1,
+          selection: { facetId: "stage", valueId: "pilot" },
+        },
+      ],
+    }));
+    const dataSource: UiShellDataSource = {
+      searchCatalog: base.searchCatalog,
+      loadProfile: async () => profile,
+      searchProfileCatalog,
+      loadPreview: async () => ({
+        target: item.target,
+        kindLabel: item.kindLabel,
+        title: item.title,
+        sourceLabel: item.sourceLabel,
+        byline: item.byline,
+      }),
+    };
+
+    render(
+      <MemoryRouter
+        initialEntries={[targetHref({ profileId })]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <UiShellDataProvider dataSource={dataSource}>
+          <Routes>
+            <Route
+              path="/profiles/:profileId"
+              element={
+                <>
+                  <ProfilePage />
+                  <LocationProbe />
+                </>
+              }
+            />
+          </Routes>
+        </UiShellDataProvider>
+      </MemoryRouter>,
+    );
+
+    const heading = await screen.findByRole("heading", { name: "Example Agency" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    const search = screen.getByRole("textbox", { name: "Search this profile" });
+    expect(search.closest("[data-profile-search-mode]")).toHaveAttribute(
+      "data-profile-search-mode",
+      "catalog",
+    );
+    await userEvent.click(search);
+    await userEvent.type(search, "applicable benefit");
+    expect(search).toHaveValue("applicable benefit");
+
+    await waitFor(() => expect(searchProfileCatalog).toHaveBeenCalled());
+    const matches = await screen.findByRole("list", {
+      name: "Matches for applicable benefit",
+    });
+    expect(
+      screen.getByRole("region", {
+        name: "Use cases related to Example Agency",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download" })).toBeDisabled();
+    const card = screen.getByRole("button", {
+      name: "Preview Individual use case: Benefits navigator",
+    });
+    expect(screen.queryByRole("region", { name: "Profile search results" })).not.toBeInTheDocument();
+    expect(matches).toHaveTextContent(
+      "The navigator finds applicable benefit programs for residents.",
+    );
+    expect(
+      screen.getByRole("link", {
+        name: "Go to agency profile: Digital Service, Example Agency",
+      }),
+    ).toHaveAttribute("href", targetHref(sourceTarget));
+    expect(searchProfileCatalog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profileId,
+        query: "applicable benefit",
+        page: 0,
+      }),
+      expect.any(AbortSignal),
+    );
+
+    await userEvent.click(card);
+    await screen.findByRole("dialog");
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      targetHref({ ...sourceTarget, previewId: item.id }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        targetHref(sourceTarget),
+      ),
     );
   });
 });

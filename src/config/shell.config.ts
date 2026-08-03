@@ -16,6 +16,7 @@ export interface ShellCapabilities {
 export interface ResolvedShellCapabilities extends ShellCapabilities {
   catalogExport: boolean;
   profileShare: boolean;
+  profileCatalogSearch: boolean;
 }
 
 export interface ShellActions {
@@ -74,14 +75,19 @@ export interface ShellConfig {
  */
 export function profileRoute(target: EntityTarget): string {
   const path = `/profiles/${encodeURIComponent(target.profileId)}`;
+  const search = new URLSearchParams();
   const hash = new URLSearchParams();
 
+  if (target.previewId) search.set("preview", target.previewId);
   if (target.nodeId) hash.set("node", target.nodeId);
   if (target.articleId) hash.set("article", target.articleId);
   if (target.tabId) hash.set("tab", target.tabId);
 
+  const encodedSearch = search.toString();
   const encodedHash = hash.toString();
-  return encodedHash ? `${path}#${encodedHash}` : path;
+  return `${path}${encodedSearch ? `?${encodedSearch}` : ""}${
+    encodedHash ? `#${encodedHash}` : ""
+  }`;
 }
 
 /** Parse the optional selection state from a profile hash. */
@@ -170,6 +176,9 @@ export function resolveShellCapabilities(
     profileSearch:
       config.capabilities.profileSearch &&
       typeof dataSource.searchProfile === "function",
+    profileCatalogSearch:
+      config.capabilities.profileSearch &&
+      typeof dataSource.searchProfileCatalog === "function",
     catalogExport: typeof config.actions.onCatalogExport === "function",
     profileShare: typeof config.actions.onProfileShare === "function",
   };

@@ -48,9 +48,10 @@ describe("shell configuration", () => {
         nodeId: "part one",
         articleId: "article/7",
         tabId: "field notes",
+        previewId: "record:9",
       }),
     ).toBe(
-      "/profiles/collection%2F42#node=part+one&article=article%2F7&tab=field+notes",
+      "/profiles/collection%2F42?preview=record%3A9#node=part+one&article=article%2F7&tab=field+notes",
     );
   });
 

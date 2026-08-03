@@ -24,6 +24,8 @@ export interface EntityTarget {
   nodeId?: UiShellId;
   articleId?: UiShellId;
   tabId?: UiShellId;
+  /** Optional catalog record to open in the destination profile's preview. */
+  previewId?: UiShellId;
 }
 
 export interface DisplayBadge {
@@ -312,6 +314,8 @@ export type ProfileTab =
 
 export interface ContentProfile {
   id: UiShellId;
+  /** Canonical destination when this profile ID is retained only as an alias. */
+  redirectTarget?: EntityTarget;
   kindLabel: string;
   title: string;
   subtitle?: string;
@@ -361,6 +365,12 @@ export interface ProfileSearchPage {
   hasMore: boolean;
 }
 
+/** Catalog-card search scoped to one profile and, optionally, one article. */
+export interface ProfileCatalogRequest extends CatalogRequest {
+  profileId: UiShellId;
+  articleId?: UiShellId;
+}
+
 export interface UiShellDataSource {
   searchCatalog(
     request: CatalogRequest,
@@ -378,6 +388,10 @@ export interface UiShellDataSource {
     profileId: UiShellId,
     signal: AbortSignal,
   ): Promise<ContentProfile>;
+  searchProfileCatalog?(
+    request: ProfileCatalogRequest,
+    signal: AbortSignal,
+  ): Promise<CatalogPage>;
   searchProfile?(
     request: ProfileSearchRequest,
     signal: AbortSignal,

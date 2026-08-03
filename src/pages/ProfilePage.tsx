@@ -51,6 +51,7 @@ import { targetHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import type {
   CatalogItem,
+  CatalogPage,
   CatalogStatFilter,
   ContentProfile,
   ProfileArticle,
@@ -270,11 +271,13 @@ function ProfileSearch({
   query,
   onQueryChange,
   placeholder = "Search this profile",
+  catalogMode = false,
 }: {
   profileId: string;
   query: string;
   onQueryChange: (value: string) => void;
   placeholder?: string;
+  catalogMode?: boolean;
 }) {
   const dataSource = useUiShellDataSource();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -285,7 +288,9 @@ function ProfileSearch({
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const normalized = query.trim().replace(/\s+/g, " ");
-  const searching = normalized.length >= shellConfig.catalog.minimumQueryLength;
+  const searching =
+    !catalogMode &&
+    normalized.length >= shellConfig.catalog.minimumQueryLength;
 
   useEffect(() => {
     if (!searching || !dataSource.searchProfile) {
@@ -329,7 +334,10 @@ function ProfileSearch({
   }, [dataSource, normalized, page, profileId, retryKey, searching]);
 
   return (
-    <div className="min-w-0 flex-1">
+    <div
+      data-profile-search-mode={catalogMode ? "catalog" : "content"}
+      className="min-w-0 flex-1"
+    >
       <SearchField
         inputRef={inputRef}
         value={query}
@@ -611,6 +619,16 @@ function RelatedUseCasesPanel({
   dataSource,
   onOpenPreview,
   animateEntrance = false,
+  query = "",
+  searching = false,
+  page,
+  pageSize,
+  total,
+  hasMore: remoteHasMore = false,
+  loading = false,
+  error,
+  onRetry,
+  onPageChange,
 }: {
   items: CatalogItem[];
   serviceLabel: string;
@@ -623,51 +641,107 @@ function RelatedUseCasesPanel({
     item: CatalogItem,
     trigger?: HTMLElement,
   ) => void;
+  query?: string;
+  searching?: boolean;
+  page?: number;
+  pageSize?: number;
+  total?: number;
+  hasMore?: boolean;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  onPageChange?: (page: number) => void;
 }) {
   const [pagination, setPagination] = useState({
     resetKey,
     visibleCount: shellConfig.catalog.pageSize,
   });
+  const externallyPaginated =
+    searching && page !== undefined && typeof onPageChange === "function";
   const visibleCount =
     pagination.resetKey === resetKey
       ? pagination.visibleCount
       : shellConfig.catalog.pageSize;
-  const visibleItems = items.slice(0, visibleCount);
-  const hasMore = visibleItems.length < items.length;
+  const visibleItems = externallyPaginated
+    ? items
+    : items.slice(0, visibleCount);
+  const hasMore = !externallyPaginated && visibleItems.length < items.length;
+  const totalPages =
+    externallyPaginated && total !== undefined && pageSize
+      ? Math.max(1, Math.ceil(total / pageSize))
+      : undefined;
 
   return (
     <div
       data-profile-content-focus=""
       data-agency-related-catalog=""
       tabIndex={-1}
+      aria-busy={loading}
       className={cn(
         "mx-auto flex w-full max-w-[1500px] flex-col gap-6 px-6 py-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-10 sm:py-8",
         animateEntrance && "rise-in",
       )}
     >
       {controls}
-      {items.length > 0 ? (
+      {loading && items.length === 0 ? (
+        <div
+          className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"
+          role="status"
+        >
+          <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+          Searching
+        </div>
+      ) : error && items.length === 0 ? (
+        <div
+          className="flex min-h-48 flex-col items-center justify-center gap-3 text-center"
+          role="alert"
+        >
+          <p className="text-sm text-muted-foreground">{error}</p>
+          {onRetry ? (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              {shellConfig.labels.retry}
+            </Button>
+          ) : null}
+        </div>
+      ) : items.length > 0 ? (
         <section
           aria-label={`Use cases related to ${serviceLabel}`}
-          className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3"
+          className={cn(
+            searching
+              ? "columns-1 gap-4 md:columns-2 2xl:columns-3 [&>*]:mb-6 [&>*]:break-inside-avoid"
+              : "grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3",
+          )}
         >
           {visibleItems.map((item) => (
             <CatalogCard
               key={item.id}
               item={item}
-              query=""
-              searching={false}
+              query={query}
+              searching={searching}
               layout="cards"
               dataSource={dataSource}
               matchPageSize={shellConfig.catalog.matchPageSize}
               onOpenPreview={onOpenPreview}
-              footerAction="hidden"
+              footerAction={searching ? "profile" : "hidden"}
             />
           ))}
         </section>
       ) : (
         <CatalogEmptyState message={emptyMessage} />
       )}
+      {error && items.length > 0 ? (
+        <div
+          className="flex items-center justify-center gap-3 text-sm text-muted-foreground"
+          role="alert"
+        >
+          <span>{error}</span>
+          {onRetry ? (
+            <Button variant="ghost" size="sm" onClick={onRetry}>
+              {shellConfig.labels.retry}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {hasMore ? (
         <div className="mt-2 flex justify-center">
           <Button
@@ -685,6 +759,35 @@ function RelatedUseCasesPanel({
           </Button>
         </div>
       ) : null}
+      {externallyPaginated &&
+      page !== undefined &&
+      (page > 0 || remoteHasMore || (totalPages !== undefined && totalPages > 1)) ? (
+        <nav
+          className="mt-2 flex items-center justify-center gap-3"
+          aria-label="Profile search pages"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loading || page === 0}
+            onClick={() => onPageChange?.(Math.max(0, page - 1))}
+          >
+            Previous
+          </Button>
+          <span className="min-w-24 text-center text-xs text-muted-foreground">
+            Page {page + 1}
+            {totalPages === undefined ? "" : ` of ${totalPages}`}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loading || !remoteHasMore}
+            onClick={() => onPageChange?.(page + 1)}
+          >
+            Next
+          </Button>
+        </nav>
+      ) : null}
     </div>
   );
 }
@@ -697,14 +800,16 @@ function AgencyCatalogControls({
   highImpactAvailable,
   onSelectStat,
   onHighImpactChange,
+  loading = false,
 }: {
   stats: CatalogStatFilter[];
   activeId: string;
-  total: number;
+  total?: number;
   highImpactOnly: boolean;
   highImpactAvailable: boolean;
   onSelectStat: (stat: CatalogStatFilter) => void;
   onHighImpactChange: (checked: boolean) => void;
+  loading?: boolean;
 }) {
   return (
     <div data-agency-catalog-summary="" className="flex flex-col gap-6">
@@ -721,7 +826,9 @@ function AgencyCatalogControls({
             aria-live="polite"
             aria-atomic="true"
           >
-            {total.toLocaleString()} {total === 1 ? "result" : "results"}
+            {loading && total === undefined
+              ? "Searching…"
+              : `${(total ?? 0).toLocaleString()} ${total === 1 ? "result" : "results"}`}
           </span>
           <label
             data-disabled={!highImpactAvailable ? "" : undefined}
@@ -759,6 +866,13 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [profileQuery, setProfileQuery] = useState("");
+  const [profileCatalog, setProfileCatalog] = useState<CatalogPage | null>(null);
+  const [profileCatalogPage, setProfileCatalogPage] = useState(0);
+  const [profileCatalogLoading, setProfileCatalogLoading] = useState(false);
+  const [profileCatalogError, setProfileCatalogError] = useState<string | null>(
+    null,
+  );
+  const [profileCatalogRetryKey, setProfileCatalogRetryKey] = useState(0);
   const [agencyStageId, setAgencyStageId] = useState<string>();
   const [agencyHighImpactOnly, setAgencyHighImpactOnly] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -771,11 +885,75 @@ export default function ProfilePage() {
   }>();
   const contentPaneRef = useRef<HTMLDivElement>(null);
   const focusedProfileIdRef = useRef<string>();
+  const pendingPreviewIdRef = useRef<string>();
   const catalogPreview = useCatalogPreview(dataSource);
+  const requestedPreviewId = useMemo(
+    () =>
+      new URLSearchParams(location.search).get("preview")?.trim() || undefined,
+    [location.search],
+  );
+  const updateProfilePreviewUrl = useCallback(
+    (previewId?: string, replace = false) => {
+      const search = new URLSearchParams(location.search);
+      if (previewId) search.set("preview", previewId);
+      else search.delete("preview");
+      const encodedSearch = search.toString();
+      navigate(
+        {
+          pathname: location.pathname,
+          search: encodedSearch ? `?${encodedSearch}` : "",
+          hash: location.hash,
+        },
+        { replace },
+      );
+    },
+    [location.hash, location.pathname, location.search, navigate],
+  );
+  const openProfilePreview = useCallback(
+    (item: CatalogItem, trigger?: HTMLElement) => {
+      pendingPreviewIdRef.current = item.id;
+      catalogPreview.open(item, trigger);
+      const sourceTarget = item.sourceTarget;
+      const currentProfileId = profile?.id;
+      if (currentProfileId && sourceTarget?.profileId === currentProfileId) {
+        const currentTarget = targetFromProfileHash(
+          currentProfileId,
+          location.hash,
+        );
+        if (currentTarget.articleId === sourceTarget.articleId) {
+          updateProfilePreviewUrl(item.id, true);
+          return;
+        }
+        navigate(
+          shellConfig.routes.profile({
+            ...sourceTarget,
+            previewId: item.id,
+          }),
+        );
+        return;
+      }
+      updateProfilePreviewUrl(item.id);
+    },
+    [
+      catalogPreview.open,
+      location.hash,
+      navigate,
+      profile?.id,
+      updateProfilePreviewUrl,
+    ],
+  );
+  const closeProfilePreview = useCallback(() => {
+    pendingPreviewIdRef.current = undefined;
+    updateProfilePreviewUrl(undefined, true);
+  }, [updateProfilePreviewUrl]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0 });
     setProfileQuery("");
+    setProfileCatalog(null);
+    setProfileCatalogPage(0);
+    setProfileCatalogLoading(false);
+    setProfileCatalogError(null);
     setAgencyStageId(undefined);
     setAgencyHighImpactOnly(false);
   }, [profileId]);
@@ -794,7 +972,15 @@ export default function ProfilePage() {
     setProfileEntrance(undefined);
     void dataSource
       .loadProfile(profileId, controller.signal)
-      .then(setProfile)
+      .then((nextProfile) => {
+        if (nextProfile.redirectTarget) {
+          navigate(shellConfig.routes.profile(nextProfile.redirectTarget), {
+            replace: true,
+          });
+          return;
+        }
+        setProfile(nextProfile);
+      })
       .catch((requestError: unknown) => {
         if ((requestError as { name?: string }).name !== "AbortError") setError(shellConfig.labels.profileError);
       })
@@ -802,7 +988,7 @@ export default function ProfilePage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [dataSource, profileId, retryKey]);
+  }, [dataSource, navigate, profileId, retryKey]);
 
   const hashTarget = targetFromProfileHash(profileId, location.hash);
   const nodeArticleId = profile ? articleIdForNode(profile.outline, hashTarget.nodeId) : undefined;
@@ -832,11 +1018,31 @@ export default function ProfilePage() {
     : selectedArticle?.nodeId || hashTarget.nodeId;
   const selectedNode = profile ? nodeForId(profile.outline, selectedNodeId) : undefined;
   const selectedServiceLabel = selectedNode?.label || selectedArticle?.title || "Use cases";
+  const normalizedProfileQuery = profileQuery.trim().replace(/\s+/g, " ");
+  const profileCatalogSearching = Boolean(
+    isAgencyProfile &&
+      capabilities.profileCatalogSearch &&
+      normalizedProfileQuery.length >= shellConfig.catalog.minimumQueryLength,
+  );
+  const profileSearchAvailable = isAgencyProfile
+    ? capabilities.profileCatalogSearch || capabilities.profileSearch
+    : capabilities.profileSearch;
   const selectionKey = [
     selectedTab?.id || "",
     selectedArticle?.id || "",
     selectedNodeId || "",
   ].join(":");
+
+  const changeProfileQuery = useCallback((value: string) => {
+    setProfileQuery(value);
+    setProfileCatalog(null);
+    setProfileCatalogPage(0);
+    setProfileCatalogError(null);
+  }, []);
+
+  useEffect(() => {
+    setProfileCatalogPage(0);
+  }, [profileId, selectedArticle?.id]);
 
   const animateSelectedContent = Boolean(
     profile &&
@@ -862,6 +1068,32 @@ export default function ProfilePage() {
     if (!profile || !isAgencyProfile) return [];
     return allAgencyRelatedItems(profile);
   }, [isAgencyProfile, profile]);
+
+  useEffect(() => {
+    if (!profile || !isAgencyProfile) return;
+    if (!requestedPreviewId) {
+      if (pendingPreviewIdRef.current === catalogPreview.item?.id) return;
+      if (catalogPreview.item) catalogPreview.close();
+      return;
+    }
+    if (pendingPreviewIdRef.current === requestedPreviewId) {
+      pendingPreviewIdRef.current = undefined;
+    }
+    if (catalogPreview.item?.id === requestedPreviewId) return;
+    const requestedItem = agencyHomeItems.find(
+      (item) => item.id === requestedPreviewId,
+    );
+    if (requestedItem) catalogPreview.open(requestedItem);
+  }, [
+    agencyHomeItems,
+    catalogPreview.close,
+    catalogPreview.item,
+    catalogPreview.open,
+    isAgencyProfile,
+    profile,
+    requestedPreviewId,
+  ]);
+
   const agencyScopeItems = useMemo(() => {
     if (!isAgencyProfile) return [];
     if (isAgencyHome) return agencyHomeItems;
@@ -869,18 +1101,21 @@ export default function ProfilePage() {
       selectedArticle?.relatedItems || [],
     );
   }, [agencyHomeItems, isAgencyHome, isAgencyProfile, selectedArticle]);
+  const agencyFilterScopeItems = profileCatalogSearching
+    ? agencyHomeItems
+    : agencyScopeItems;
   const highImpactAvailable = useMemo(
-    () => agencyScopeItems.some(agencyItemIsHighImpact),
-    [agencyScopeItems],
+    () => agencyFilterScopeItems.some(agencyItemIsHighImpact),
+    [agencyFilterScopeItems],
   );
   const effectiveHighImpactOnly =
     agencyHighImpactOnly && highImpactAvailable;
   const agencyStageCandidates = useMemo(
     () =>
       effectiveHighImpactOnly
-        ? agencyScopeItems.filter(agencyItemIsHighImpact)
-        : agencyScopeItems,
-    [agencyScopeItems, effectiveHighImpactOnly],
+        ? agencyFilterScopeItems.filter(agencyItemIsHighImpact)
+        : agencyFilterScopeItems,
+    [agencyFilterScopeItems, effectiveHighImpactOnly],
   );
   const agencyStats = useMemo<CatalogStatFilter[]>(
     () => [
@@ -914,11 +1149,87 @@ export default function ProfilePage() {
     setAgencyStageId((current) =>
       valueId && current !== valueId ? valueId : undefined,
     );
+    setProfileCatalogPage(0);
   }, []);
-  const agencySelectionKey = `${profile?.id || profileId}:${selectedArticle?.id || "overview"}:${agencyStageId || "all"}:${effectiveHighImpactOnly ? "high-impact" : "all-impact"}`;
+  const changeAgencyHighImpact = useCallback((checked: boolean) => {
+    setAgencyHighImpactOnly(checked);
+    setProfileCatalogPage(0);
+  }, []);
+
+  useEffect(() => {
+    if (
+      !profileCatalogSearching ||
+      !profile ||
+      !dataSource.searchProfileCatalog
+    ) {
+      setProfileCatalog(null);
+      setProfileCatalogLoading(false);
+      setProfileCatalogError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const searchProfileCatalog = dataSource.searchProfileCatalog;
+    setProfileCatalog(null);
+    setProfileCatalogLoading(true);
+    setProfileCatalogError(null);
+    const timer = window.setTimeout(() => {
+      void searchProfileCatalog(
+        {
+          profileId: profile.id,
+          query: normalizedProfileQuery,
+          page: profileCatalogPage,
+          pageSize: shellConfig.catalog.pageSize,
+          filters: {
+            stage: agencyStageId,
+            impact: effectiveHighImpactOnly ? "high-impact" : undefined,
+          },
+          sort: "title-asc",
+        },
+        controller.signal,
+      )
+        .then(setProfileCatalog)
+        .catch((requestError: unknown) => {
+          if ((requestError as { name?: string }).name !== "AbortError") {
+            setProfileCatalogError("Search could not be completed.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setProfileCatalogLoading(false);
+        });
+    }, shellConfig.catalog.searchDebounceMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    agencyStageId,
+    dataSource,
+    effectiveHighImpactOnly,
+    normalizedProfileQuery,
+    profile,
+    profileCatalogPage,
+    profileCatalogRetryKey,
+    profileCatalogSearching,
+  ]);
+
+  const displayedAgencyItems = profileCatalogSearching
+    ? profileCatalog?.items ?? []
+    : agencyItems;
+  const displayedAgencyStats = profileCatalogSearching
+    ? profileCatalog?.stats ?? []
+    : agencyStats;
+  const displayedAgencyTotal = profileCatalogSearching
+    ? profileCatalog?.total
+    : agencyItems.length;
+  const agencySelectionKey = `${profile?.id || profileId}:${selectedArticle?.id || "overview"}:${agencyStageId || "all"}:${effectiveHighImpactOnly ? "high-impact" : "all-impact"}:${profileCatalogSearching ? `${normalizedProfileQuery}:${profileCatalogPage}` : "browse"}`;
   const agencyScopeLabel = isAgencyHome
     ? profile?.title || "Agency"
     : selectedServiceLabel;
+  const displayedAgencyScopeLabel = profileCatalogSearching
+    ? profile?.title || "Agency"
+    : agencyScopeLabel;
 
   const articlePanel = useMemo(() => {
     if (!profile) return null;
@@ -950,23 +1261,42 @@ export default function ProfilePage() {
     if (isAgencyProfile) {
       return (
         <RelatedUseCasesPanel
-          items={agencyItems}
-          serviceLabel={agencyScopeLabel}
+          items={displayedAgencyItems}
+          serviceLabel={displayedAgencyScopeLabel}
           resetKey={agencySelectionKey}
           emptyMessage="No use cases match"
+          query={normalizedProfileQuery}
+          searching={profileCatalogSearching}
+          page={profileCatalogSearching ? profileCatalogPage : undefined}
+          pageSize={profileCatalog?.pageSize}
+          total={profileCatalog?.total}
+          hasMore={profileCatalog?.hasMore}
+          loading={profileCatalogLoading}
+          error={profileCatalogError}
+          onRetry={
+            profileCatalogSearching
+              ? () => setProfileCatalogRetryKey((value) => value + 1)
+              : undefined
+          }
+          onPageChange={
+            profileCatalogSearching ? setProfileCatalogPage : undefined
+          }
           controls={
             <AgencyCatalogControls
-              stats={agencyStats}
+              stats={displayedAgencyStats}
               activeId={agencyStageId || "all"}
-              total={agencyItems.length}
+              total={displayedAgencyTotal}
               highImpactOnly={effectiveHighImpactOnly}
               highImpactAvailable={highImpactAvailable}
               onSelectStat={selectAgencyStat}
-              onHighImpactChange={setAgencyHighImpactOnly}
+              onHighImpactChange={changeAgencyHighImpact}
+              loading={profileCatalogLoading}
             />
           }
           dataSource={dataSource}
-          onOpenPreview={capabilities.catalogPreview ? catalogPreview.open : undefined}
+          onOpenPreview={
+            capabilities.catalogPreview ? openProfilePreview : undefined
+          }
           animateEntrance={animateSelectedContent}
         />
       );
@@ -991,27 +1321,32 @@ export default function ProfilePage() {
   }, [
     animateSelectedContent,
     capabilities.catalogPreview,
-    catalogPreview.open,
+    changeAgencyHighImpact,
     dataSource,
-    agencyItems,
+    displayedAgencyItems,
+    displayedAgencyStats,
+    displayedAgencyTotal,
     effectiveHighImpactOnly,
     highImpactAvailable,
-    agencyStats,
     agencySelectionKey,
     agencyScopeLabel,
+    displayedAgencyScopeLabel,
     agencyStageId,
     isAgencyHome,
     isAgencyProfile,
+    normalizedProfileQuery,
+    openProfilePreview,
     profile,
+    profileCatalog,
+    profileCatalogError,
+    profileCatalogLoading,
+    profileCatalogPage,
+    profileCatalogSearching,
     selectAgencyStat,
     selectedArticle,
     selectedServiceLabel,
     selectedTab,
   ]);
-
-  useEffect(() => {
-    catalogPreview.close();
-  }, [agencySelectionKey, catalogPreview.close]);
 
   useEffect(() => {
     if (!profile || !selectedTab) return;
@@ -1136,12 +1471,13 @@ export default function ProfilePage() {
           {isAgencyProfile ? (
             <div className="relative sticky top-0 z-20 shrink-0 border-b bg-background pb-3 pt-4">
               <div className="flex flex-col items-stretch gap-3 px-6 sm:flex-row sm:items-center sm:px-10">
-                {capabilities.profileSearch ? (
+                {profileSearchAvailable ? (
                   <ProfileSearch
                     profileId={profile.id}
                     query={profileQuery}
-                    onQueryChange={setProfileQuery}
+                    onQueryChange={changeProfileQuery}
                     placeholder="Search agency profile"
+                    catalogMode={capabilities.profileCatalogSearch}
                   />
                 ) : (
                   <span className="flex-1" />
@@ -1150,7 +1486,11 @@ export default function ProfilePage() {
                   type="button"
                   variant="outline"
                   className="w-full shrink-0 gap-2 sm:w-auto"
-                  disabled={agencyItems.length === 0}
+                  disabled={
+                    profileCatalogSearching ||
+                    agencyItems.length === 0 ||
+                    profileCatalogLoading
+                  }
                   onClick={() =>
                     downloadRelatedUseCases(
                       agencyItems,
@@ -1226,7 +1566,7 @@ export default function ProfilePage() {
                     <ProfileSearch
                       profileId={profile.id}
                       query={profileQuery}
-                      onQueryChange={setProfileQuery}
+                      onQueryChange={changeProfileQuery}
                     />
                   ) : (
                     <span className="flex-1" />
@@ -1288,7 +1628,7 @@ export default function ProfilePage() {
         loading={catalogPreview.loading}
         error={catalogPreview.error}
         onOpenChange={(open) => {
-          if (!open) catalogPreview.close();
+          if (!open) closeProfilePreview();
         }}
         onRetry={catalogPreview.retry}
         showProfileAction={!isAgencyProfile}

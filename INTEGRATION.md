@@ -120,6 +120,11 @@ interface UiShellDataSource {
     signal: AbortSignal,
   ): Promise<ContentProfile>;
 
+  searchProfileCatalog?(
+    request: ProfileCatalogRequest,
+    signal: AbortSignal,
+  ): Promise<CatalogPage>;
+
   searchProfile?(
     request: ProfileSearchRequest,
     signal: AbortSignal,
@@ -127,9 +132,12 @@ interface UiShellDataSource {
 }
 ```
 
-`searchCatalog` and `loadProfile` are required. A missing optional method means
-the capability is unsupported and its control must not render. Do not provide
-an optional method that always returns dummy data.
+`searchCatalog` and `loadProfile` are required. `searchProfileCatalog` provides
+catalog-card results, facets, statistics, pagination, and evidence excerpts
+within a profile scope; `searchProfile` provides navigable content results for
+reading profiles. A missing optional method means the capability is unsupported
+and its control must not render. Do not provide an optional method that always
+returns dummy data.
 
 Consult `src/types/ui-shell.ts` for the authoritative exported field list.
 The conceptual records are:
@@ -143,7 +151,8 @@ The conceptual records are:
 - `CatalogMatch`: a matching excerpt or nested entity associated with a
   catalog item; it must have its own stable ID and target.
 - `EntityTarget`: a typed destination expressed as shell identity, not an API
-  URL. The app config turns it into a client route.
+  URL. It may include a `previewId` for a catalog record that should open in the
+  destination profile. The app config turns it into a client route.
 - `ContentProfile`: profile header data, metadata, optional stats and sources,
   outline nodes, articles, and optional tabs.
 - `ProfileNode`: a stable, nested navigation entry that selects profile content.
@@ -252,6 +261,12 @@ may return an empty tabs array. Return absent optional values instead of empty
 decorative objects. The included sparse fixture is the reference for graceful
 degradation.
 
+When a retained profile ID is only an alias, return its canonical
+`redirectTarget`. The shell replaces the alias URL after a successful profile
+load. Do not infer this target from an ID prefix in a page component. A record
+that is canonically represented by a slideout can target its parent profile,
+node/article category, tab, and its own opaque `previewId`.
+
 A catalog record may preview one entity while its secondary source link opens a
 different, scoped profile. Keep the preview destination in `CatalogItem.target`
 and the parent destination in `CatalogItem.sourceTarget`; do not reconstruct a
@@ -305,6 +320,8 @@ Keep UI behavior honest:
 - Preview is enabled only when `loadPreview` is implemented.
 - Match expansion is enabled only when `loadCatalogMatches` is implemented.
 - Profile search is enabled only when `searchProfile` is implemented.
+- Catalog-card profile search is enabled only when `searchProfileCatalog` is
+  implemented.
 - Distribution controls require the distribution capability and non-empty
   `CatalogPage.distributions` data.
 - Source controls render only for profiles/articles with usable source links.
@@ -326,6 +343,8 @@ The standalone route contract is:
   are owned by the public API runtime;
 - a profile node, article, or tab may be addressed in the profile hash as
   `#node=...&article=...&tab=...`.
+- a profile-scoped catalog preview may be addressed with the `preview` query
+  parameter before that hash.
 
 Use route builders from configuration for all internal navigation. The adapter
 returns identity, never a hard-coded pathname. `BrowserRouter` reads Vite's
