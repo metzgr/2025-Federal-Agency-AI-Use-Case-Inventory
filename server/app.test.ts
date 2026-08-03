@@ -212,6 +212,20 @@ describe("Federal AI Use Case Inventory API", () => {
     });
   });
 
+  it("rejects unknown filters instead of silently broadening an analysis", async () => {
+    const response = await app().request(
+      "/api/v1/use-cases?agency_id=department-of-energy",
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: {
+        code: "invalid_request",
+        details: { request: expect.any(Array) },
+      },
+    });
+  });
+
   it("retrieves opaque IDs and distinguishes missing records", async () => {
     const found = await app().request(
       "/api/v1/use-cases/individual%3Aenergy%3Adoe-001",
@@ -226,6 +240,11 @@ describe("Federal AI Use Case Inventory API", () => {
     await expect(missing.json()).resolves.toMatchObject({
       error: { code: "not_found" },
     });
+
+    const malformed = await app().request(
+      `/api/v1/use-cases/${"a".repeat(1_001)}`,
+    );
+    expect(malformed.status).toBe(400);
   });
 
   it("publishes truthful facets including inapplicable COTS impact", async () => {
@@ -302,10 +321,69 @@ describe("Federal AI Use Case Inventory API", () => {
     expect(specification.openapi).toBe("3.1.0");
     expect(specification.paths).toHaveProperty("/api/v1/use-cases");
     expect(specification.paths).toHaveProperty("/api/v1/semantic/nodes");
+    expect(
+      specification.paths["/api/v1/use-cases/{useCaseId}"].get.responses,
+    ).toHaveProperty("400");
+    const listParameters =
+      specification.paths["/api/v1/use-cases"].get.parameters;
+    expect(
+      listParameters.find(
+        (parameter: { name?: string }) => parameter.name === "limit",
+      )?.schema,
+    ).toMatchObject({ type: "integer", default: 200 });
+    expect(
+      listParameters.find(
+        (parameter: { name?: string }) => parameter.name === "offset",
+      )?.schema,
+    ).toMatchObject({ type: "integer", default: 0 });
+    expect(
+      specification.components.schemas.IndividualReportedFields.properties
+        .contact_email,
+    ).toMatchObject({ type: ["string", "null"] });
+    expect(
+      specification.components.schemas.ConsolidatedCotsUseCase.properties
+        .high_impact,
+    ).toMatchObject({ type: "null" });
 
     const guideResponse = await app().request("/api/agent-guide.md");
     expect(guideResponse.headers.get("content-type")).toContain("text/markdown");
-    expect(await guideResponse.text()).toContain("Fast path for an AI agent");
+    const guide = await guideResponse.text();
+    expect(guide).toContain("Fast path for an AI agent");
+    expect(guide).toContain("http://localhost/api/v1/semantic/nodes");
+  });
+
+  it("uses the public HTTPS origin supplied by a terminating proxy", async () => {
+    const response = await app().request("/api/agent-guide.md", {
+      headers: {
+        host: "ai-inventory.app.cloud.gov",
+        "x-forwarded-proto": "https",
+      },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(
+      "https://ai-inventory.app.cloud.gov/api/v1/semantic/nodes",
+    );
+  });
+
+  it("never permits a transient API failure to be cached", async () => {
+    const logError = vi.fn();
+    const apiApp = createApiApp({
+      repository: {
+        ...fixtureRepository(),
+        list() {
+          throw new Error("temporary repository failure");
+        },
+      },
+      serveSpa: false,
+      logError,
+    });
+
+    const response = await apiApp.request("/api/v1/use-cases");
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("etag")).toBeNull();
+    expect(logError).toHaveBeenCalledOnce();
   });
 
   it("returns JSON 404 and 405 responses without falling through to the SPA", async () => {
@@ -344,11 +422,28 @@ describe("Federal AI Use Case Inventory API", () => {
       expect(clientRoute.status).toBe(200);
       expect(await clientRoute.text()).toContain("<title>API Docs</title>");
 
+      const trailingDocs = await apiApp.request("/api/");
+      expect(trailingDocs.status).toBe(308);
+      expect(trailingDocs.headers.get("location")).toBe("/api");
+
       const unknownApi = await apiApp.request("/api/not-real");
       expect(unknownApi.status).toBe(404);
       expect(unknownApi.headers.get("content-type")).toContain(
         "application/json",
       );
+
+      const missingAsset = await apiApp.request("/assets/missing.js", {
+        headers: { Accept: "text/html" },
+      });
+      expect(missingAsset.status).toBe(404);
+      expect(missingAsset.headers.get("content-type")).not.toContain(
+        "text/html",
+      );
+
+      const writeToClientRoute = await apiApp.request("/catalog", {
+        method: "POST",
+      });
+      expect(writeToClientRoute.status).toBe(404);
     } finally {
       await rm(staticRoot, { recursive: true, force: true });
     }

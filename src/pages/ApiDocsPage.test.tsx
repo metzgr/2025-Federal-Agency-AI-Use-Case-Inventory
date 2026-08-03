@@ -121,6 +121,7 @@ describe("ApiDocsPage", () => {
     expect(screen.getAllByText("2", { selector: "h3" })).toHaveLength(2);
     expect(screen.getByText("3.1.0 · v1.0.0")).toBeVisible();
     expect(screen.getByText("Match strategic priorities to use cases")).toBeVisible();
+    expect(screen.getByText("Untrusted source text")).toBeVisible();
     expect(screen.getByRole("link", { name: "Agent guide" })).toHaveAttribute(
       "href",
       "/api/agent-guide.md",
@@ -168,6 +169,27 @@ describe("ApiDocsPage", () => {
     expect(
       screen.getByRole("button", { name: "Copy quick start request copied" }),
     ).toHaveTextContent("Copied");
+    expect(screen.getByText("Copied to clipboard.")).toBeInTheDocument();
+  });
+
+  it("reports a clipboard failure and leaves the copy action retryable", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response()));
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Copy quick start request" }),
+    );
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Copy quick start request failed. Try again",
+      }),
+    ).toHaveTextContent("Try again");
+    expect(screen.getByText("Copy failed. Try again.")).toBeInTheDocument();
   });
 
   it("keeps a route-specific loading state until the specification resolves", async () => {
@@ -186,6 +208,10 @@ describe("ApiDocsPage", () => {
     expect(
       screen.getByRole("status", { name: "Loading API documentation" }),
     ).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skip to API documentation" }),
+    );
+    expect(document.getElementById("api-docs-content")).toHaveFocus();
 
     await act(async () => resolveRequest?.(response()));
     expect(

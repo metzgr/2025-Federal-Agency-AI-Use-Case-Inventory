@@ -39,6 +39,10 @@ const healthRoute = createRoute({
       description: "The API and source corpus are ready.",
       content: jsonContent(HealthResponseSchema),
     },
+    500: {
+      description: "The source corpus or API runtime is unavailable.",
+      content: jsonContent(ApiErrorSchema),
+    },
   },
 });
 
@@ -58,6 +62,10 @@ const listUseCasesRoute = createRoute({
       description: "The query parameters are invalid.",
       content: jsonContent(ApiErrorSchema),
     },
+    500: {
+      description: "The use-case page could not be produced.",
+      content: jsonContent(ApiErrorSchema),
+    },
   },
 });
 
@@ -73,8 +81,16 @@ const getUseCaseRoute = createRoute({
       description: "The complete normalized source record.",
       content: jsonContent(UseCaseSchema),
     },
+    400: {
+      description: "The opaque use-case identifier is malformed.",
+      content: jsonContent(ApiErrorSchema),
+    },
     404: {
       description: "No record has the supplied opaque identifier.",
+      content: jsonContent(ApiErrorSchema),
+    },
+    500: {
+      description: "The use-case record could not be retrieved.",
       content: jsonContent(ApiErrorSchema),
     },
   },
@@ -91,6 +107,10 @@ const facetsRoute = createRoute({
       description: "Filter values derived from the complete corpus.",
       content: jsonContent(FacetsResponseSchema),
     },
+    500: {
+      description: "The facet summary could not be produced.",
+      content: jsonContent(ApiErrorSchema),
+    },
   },
 });
 
@@ -104,6 +124,10 @@ const semanticManifestRoute = createRoute({
     200: {
       description: "A deterministic manifest for downstream indexing.",
       content: jsonContent(SemanticManifestSchema),
+    },
+    500: {
+      description: "The semantic manifest could not be produced.",
+      content: jsonContent(ApiErrorSchema),
     },
   },
 });
@@ -124,6 +148,10 @@ const semanticNodesRoute = createRoute({
       description: "The query parameters are invalid.",
       content: jsonContent(ApiErrorSchema),
     },
+    500: {
+      description: "The semantic node page could not be produced.",
+      content: jsonContent(ApiErrorSchema),
+    },
   },
 });
 
@@ -131,13 +159,51 @@ export interface CreateApiAppOptions {
   repository: InventoryRepository;
   staticRoot?: string;
   serveSpa?: boolean;
+  publicOrigin?: string;
   logError?: (error: unknown) => void;
+}
+
+function normalizedOrigin(value: string, source: string): string {
+  const url = new URL(value);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error(`${source} must use http: or https:.`);
+  }
+  return url.origin;
+}
+
+function firstForwardedValue(value: string | undefined): string | undefined {
+  const first = value?.split(",", 1)[0]?.trim();
+  return first || undefined;
+}
+
+function resolvePublicOrigin(
+  requestUrl: string,
+  configuredOrigin: string | undefined,
+  forwardedProto: string | undefined,
+  forwardedHost: string | undefined,
+  host: string | undefined,
+): string {
+  if (configuredOrigin) {
+    return normalizedOrigin(configuredOrigin, "PUBLIC_ORIGIN");
+  }
+
+  const protocol = firstForwardedValue(forwardedProto);
+  const publicHost = firstForwardedValue(forwardedHost) ?? host?.trim();
+  if ((protocol === "http" || protocol === "https") && publicHost) {
+    return normalizedOrigin(
+      `${protocol}://${publicHost}`,
+      "Forwarded request origin",
+    );
+  }
+
+  return new URL(requestUrl).origin;
 }
 
 export function createApiApp({
   repository,
   staticRoot = "./dist",
   serveSpa = true,
+  publicOrigin,
   logError = console.error,
 }: CreateApiAppOptions): OpenAPIHono {
   const app = new OpenAPIHono({
@@ -171,10 +237,12 @@ export function createApiApp({
       maxAge: 86_400,
     }),
   );
-  app.use("/api/*", etag());
   app.use("/api/*", async (c, next) => {
     await next();
-    if (c.req.path === "/api/health") {
+    if (c.res.status >= 400) {
+      c.header("Cache-Control", "no-store");
+      c.res.headers.delete("ETag");
+    } else if (c.req.path === "/api/health") {
       c.header("Cache-Control", "no-store");
     } else if (
       c.req.path === "/api/openapi.json" ||
@@ -192,6 +260,7 @@ export function createApiApp({
       );
     }
   });
+  app.use("/api/*", etag());
 
   app.openapi(healthRoute, (c) =>
     c.json({
@@ -236,10 +305,21 @@ export function createApiApp({
 
   app.get("/api/agent-guide.md", (c) => {
     c.header("Content-Type", MARKDOWN_CONTENT);
-    return c.body(buildAgentGuide(repository));
+    return c.body(
+      buildAgentGuide(
+        repository,
+        resolvePublicOrigin(
+          c.req.url,
+          publicOrigin,
+          c.req.header("x-forwarded-proto"),
+          c.req.header("x-forwarded-host"),
+          c.req.header("host"),
+        ),
+      ),
+    );
   });
 
-  app.doc("/api/openapi.json", {
+  app.doc31("/api/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: "Federal AI Use Case Inventory API",
@@ -261,6 +341,8 @@ export function createApiApp({
       },
     ],
   });
+
+  app.on(["GET", "HEAD"], "/api/", (c) => c.redirect("/api", 308));
 
   // This route must remain ahead of the SPA wildcard. Unknown API resources
   // are machine-facing errors and must never resolve to index.html.
@@ -321,7 +403,7 @@ export function createApiApp({
         );
       }
     }
-    return c.notFound();
+    return c.text("Not Found", 404);
   });
 
   app.onError((error, c) => {
@@ -338,8 +420,32 @@ export function createApiApp({
   });
 
   if (serveSpa) {
-    app.use("/*", serveStatic({ root: staticRoot }));
-    app.get("*", serveStatic({ root: staticRoot, path: "index.html" }));
+    const staticFiles = serveStatic({ root: staticRoot });
+    const spaIndex = serveStatic({ root: staticRoot, path: "index.html" });
+
+    app.use("/*", async (c, next) => {
+      if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+        await next();
+        return;
+      }
+      return staticFiles(c, next);
+    });
+    app.on(["GET", "HEAD"], "*", async (c, next) => {
+      const path = c.req.path;
+      const isKnownClientRoute =
+        path === "/" ||
+        path === "/catalog" ||
+        path === "/api" ||
+        path.startsWith("/profiles/");
+      const acceptsHtml = c.req.header("Accept")?.includes("text/html") ?? false;
+      const looksLikeFile = /\/[^/]+\.[^/]+$/.test(path);
+
+      if (looksLikeFile || (!isKnownClientRoute && !acceptsHtml)) {
+        await next();
+        return;
+      }
+      return spaIndex(c, next);
+    });
   }
 
   return app;

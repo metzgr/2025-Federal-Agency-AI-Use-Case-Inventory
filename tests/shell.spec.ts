@@ -82,10 +82,16 @@ test("serves agent-ready API documentation without loading catalog data", async 
     }),
   ).toBeVisible();
   await expect(page.getByText("/api/v1/use-cases", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "OpenAPI" })).toHaveAttribute(
-    "href",
-    "/api/openapi.json",
-  );
+  await expect(
+    page.getByRole("link", { name: "OpenAPI", exact: true }),
+  ).toHaveAttribute("href", "/api/openapi.json");
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
   expect(inventoryRequests).toEqual([]);
 
   const health = await request.get("/api/health");
@@ -98,6 +104,10 @@ test("serves agent-ready API documentation without loading catalog data", async 
   const unknown = await request.get("/api/v1/not-real");
   expect(unknown.status()).toBe(404);
   expect(unknown.headers()["content-type"]).toContain("application/json");
+
+  await page.getByRole("link", { name: "Catalog", exact: true }).click();
+  await expectCatalogReady(page, "4,079 results", 30);
+  expect(inventoryRequests.length).toBeGreaterThan(0);
 });
 
 test("keeps catalog criteria and the open use case in a shareable URL", async ({

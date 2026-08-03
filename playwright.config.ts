@@ -25,7 +25,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec concurrently --kill-others --names api,web "pnpm dev:server" "pnpm dev:web -- --host 127.0.0.1 --port ${e2ePort} --strictPort"`,
+    command: `pnpm exec concurrently --kill-others --names api,web "pnpm dev:server" "pnpm dev:web --host 127.0.0.1 --port ${e2ePort} --strictPort"`,
     url: `${baseURL}/catalog`,
     reuseExistingServer:
       process.env.FEDERAL_INVENTORY_E2E_REUSE_SERVER === "1",

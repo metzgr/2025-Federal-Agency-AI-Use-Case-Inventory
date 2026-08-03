@@ -52,6 +52,48 @@ Public shell modules are exported through the `@/types`, `@/data`, and
 Keep those concerns separate. Labels do not belong in API responses, and host
 response types do not belong in components.
 
+### Public API is a separate contract
+
+This repository also exposes a same-origin, public inventory API. It is not a
+`UiShellDataSource` implementation and its DTOs are not shell types. The
+boundaries are deliberately layered:
+
+```text
+published CSV files
+        |
+        v
+canonical federal inventory domain  <-- parsing, normalization, opaque IDs
+        |                         |
+        v                         v
+UiShellDataSource mapping      public API DTO mapping + OpenAPI schemas
+        |                         |
+        v                         v
+catalog/profile components     external clients and retrieval systems
+```
+
+`src/data/federal-inventory-domain.ts` owns the shared, platform-neutral source
+normalization. The browser adapter maps those canonical records to
+`CatalogItem`, `ContentProfile`, and the other shell types described below.
+The server repository maps the same canonical records to explicit, versioned
+public DTOs in `server/api-contract.ts`. Neither layer may leak raw CSV rows or
+the other layer's response types into components.
+
+The public API is unauthenticated and read-only. It accepts `GET`, `HEAD`, and
+`OPTIONS`, uses opaque string identities, returns structured JSON errors for
+machine routes, and never substitutes fixtures or an empty success response
+for a failed corpus load. A successful query with no matches remains a `200`
+response with an empty `data` array. The interactive `/api` page describes this
+contract, `/api/openapi.json` is authoritative for DTO schemas, and
+`/api/agent-guide.md` provides a compact agent-oriented workflow.
+
+The semantic feed is a downstream indexing surface, not an inference or
+matching service. APEX can compare strategic-priority text with
+`semantic_text`, but it must preserve node identity and provenance and load the
+complete detail record before treating a match as evidence. Consumers should
+check `/api/v1/semantic/manifest` and perform a complete paginated refresh of
+`/api/v1/semantic/nodes` only when `dataset_version` changes; the source has no
+incremental change feed or tombstones.
+
 ## Data-source contract
 
 The shell uses an asynchronous, string-ID contract:
@@ -279,6 +321,9 @@ The standalone route contract is:
 - `/` redirects to `/catalog`;
 - `/catalog` contains discovery state;
 - `/profiles/:profileId` loads one profile;
+- `/api` renders the public API documentation page;
+- `/api/openapi.json`, `/api/agent-guide.md`, `/api/health`, and `/api/v1/*`
+  are owned by the public API runtime;
 - a profile node, article, or tab may be addressed in the profile hash as
   `#node=...&article=...&tab=...`.
 
@@ -294,6 +339,22 @@ The profile pattern must retain a `:profileId` parameter.
 Do not place access tokens or private service credentials in Vite environment
 variables: browser bundles are public. Call a same-origin backend or another
 properly authenticated public endpoint.
+
+In this application, Node 22 is the production route owner. It serves the Vite
+assets and SPA fallback for browser routes while handling `/api/*` before that
+fallback. Unknown machine routes must return a JSON `404`, never `index.html`.
+The exact `/api` path remains a browser route for the documentation page. Vite
+only proxies the implemented machine endpoints during local development;
+`pnpm dev` starts both processes, while `pnpm dev:web --port <port>` can run
+Vite on an alternate port alongside `pnpm dev:server`.
+
+Keep public API route construction and transport policy in the server layer,
+not in `src/config/shell.config.ts` or a UI adapter. The server owns CORS,
+caching and ETags, request validation, error envelopes, method restrictions,
+OpenAPI generation, static-asset serving, and shutdown behavior. The shell
+configuration continues to own only browser navigation and entity routes.
+Review the Node 22 Cloud Foundry artifact and route-safety checks in
+[DEPLOYMENT.md](./DEPLOYMENT.md) before any deployment is authorized.
 
 ## Suggested host adapter shape
 
@@ -372,3 +433,16 @@ An integration is ready when all of these are true:
 - No failed request displays fixture or fabricated content.
 - Keyboard, focus, reduced-motion, mobile, test, typecheck, and production-build
   checks pass.
+
+For this repository, the complete quality gate is:
+
+```bash
+pnpm test
+pnpm test:e2e
+pnpm typecheck
+pnpm build
+pnpm build:cf
+```
+
+The final command assembles the reviewable same-origin Node artifact; it does
+not deploy or map a route.

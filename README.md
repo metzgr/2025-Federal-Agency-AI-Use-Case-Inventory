@@ -14,29 +14,41 @@ clearly labeled and can be searched or filtered by reporting type and agency;
 individual records can also be filtered by topic, stage, classification, and
 high-impact status.
 
-Local development requires Node.js 20 or newer and pnpm 10.
+Local development requires Node.js 22 and pnpm 10. `pnpm dev` starts the API
+server and Vite development server together; Vite proxies the machine-facing
+API paths to the local Node process.
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-If another Vite app is already using the default port, run:
+If another Vite app is already using the default port, run the two processes in
+separate terminals and give only Vite an alternate port:
 
 ```bash
-pnpm dev -- --port 5187 --strictPort
+pnpm dev:server
+```
+
+```bash
+pnpm dev:web --port 5187 --strictPort
 ```
 
 The root URL redirects to `/catalog`. Full records are available at
-`/profiles/:profileId`, with profile sections encoded in the URL hash. Run the
-complete local quality gate with:
+`/profiles/:profileId`, with profile sections encoded in the URL hash. Public
+API documentation is available at `/api` on the same origin. Run the complete
+local quality gate with:
 
 ```bash
 pnpm test
 pnpm test:e2e
 pnpm typecheck
 pnpm build
+pnpm build:cf
 ```
+
+After `pnpm build`, `pnpm preview` serves the production browser bundle and
+public API together at `http://127.0.0.1:4173`.
 
 The UI is connected to the repository CSVs through a typed data-source adapter;
 pages and components do not consume raw CSV rows. See [INTEGRATION.md](./INTEGRATION.md)
@@ -48,6 +60,46 @@ Production builds emit the two inventories as independently cacheable CSV
 assets instead of embedding them in startup JavaScript. `pnpm build` also
 enforces a 500 KB JavaScript chunk budget and verifies that inventory rows have
 not leaked back into a script bundle.
+
+## Public Read-only API
+
+The application exposes the published inventory through a public,
+unauthenticated, read-only JSON API. It accepts only `GET`, `HEAD`, and
+`OPTIONS`; consumers do not need an API key. In production, the Node 22 process
+serves both the built catalog and `/api/*` so browser and machine clients use
+the same origin.
+
+| Resource | Purpose |
+| --- | --- |
+| `/api` | Interactive API documentation |
+| `/api/openapi.json` | OpenAPI 3.1 contract |
+| `/api/agent-guide.md` | Compact integration guide for AI agents |
+| `/api/health` | Readiness, dataset version, and record count |
+| `/api/v1/use-cases` | Paginated, filterable normalized use-case records |
+| `/api/v1/use-cases/{id}` | One complete record by opaque, URL-encoded ID |
+| `/api/v1/facets` | Supported filter values and corpus counts |
+| `/api/v1/semantic/manifest` | Corpus version and synchronization policy |
+| `/api/v1/semantic/nodes` | Paginated text nodes for embedding or reranking |
+
+List endpoints support `limit` and `offset`; use-case and semantic-node lists
+also support `q`, `reporting_type`, `agency`, `topic`, `classification`,
+`development_stage`, and `high_impact`. Consult the OpenAPI document for the
+authoritative request and response schemas.
+
+For APEX or another retrieval system, fetch the semantic manifest first. When
+`dataset_version` changes, page through the complete semantic-node feed,
+embed or rerank each node's `semantic_text` against strategic-priority text,
+and retain its opaque identity, content hash, and provenance. Fetch the
+corresponding detail record before presenting a match as evidence or citing
+it. The source inventory does not provide incremental changes or tombstones,
+so consumers should perform a full paginated refresh only when the manifest
+version changes.
+
+The API and catalog share canonical normalization code, but their public API
+DTOs and the UI shell's `UiShellDataSource` types remain separate contracts.
+See [INTEGRATION.md](./INTEGRATION.md) for that boundary. Build and review the
+Cloud Foundry artifact using [DEPLOYMENT.md](./DEPLOYMENT.md); do not map the
+production route without explicit deployment approval.
 
 ## Repository Structure
 - Reporting Instructions

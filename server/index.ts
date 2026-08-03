@@ -14,7 +14,10 @@ function portFromEnvironment(): number {
 
 async function main(): Promise<void> {
   const repository = await loadInventoryRepository();
-  const app = createApiApp({ repository });
+  const app = createApiApp({
+    repository,
+    publicOrigin: process.env.PUBLIC_ORIGIN,
+  });
   const port = portFromEnvironment();
   const server = serve({ fetch: app.fetch, port }, (info) => {
     console.log(

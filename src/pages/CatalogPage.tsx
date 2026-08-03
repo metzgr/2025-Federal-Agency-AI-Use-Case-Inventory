@@ -23,7 +23,7 @@ import { shellConfig } from "@/config";
 import {
   exportFederalInventoryCatalogCsv,
   FEDERAL_INVENTORY_CSV_FILENAME,
-} from "@/data/federal-inventory-data-source";
+} from "@/data/lazy-federal-inventory-data-source";
 import {
   useShellCapabilities,
   useUiShellDataSource,

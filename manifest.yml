@@ -13,3 +13,4 @@ applications:
       - route: ((route))
     env:
       NODE_ENV: production
+      PUBLIC_ORIGIN: https://((route))

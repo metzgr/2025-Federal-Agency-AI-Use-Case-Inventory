@@ -499,17 +499,29 @@ const SEMANTIC_EXCLUDED_FIELDS = new Set([
   "code_url",
 ]);
 
+function redactEmailAddresses(value: string): string {
+  return value.replace(
+    /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
+    "[email omitted]",
+  );
+}
+
 export function buildSemanticText(
   title: string,
   agencyName: string,
   fields: FederalInventoryReportedFields,
 ): string {
-  const lines = [`Use case: ${title}`, `Agency: ${agencyName}`];
+  const lines = [
+    `Use case: ${redactEmailAddresses(title)}`,
+    `Agency: ${redactEmailAddresses(agencyName)}`,
+  ];
   for (const [key, value] of Object.entries(fields)) {
     if (SEMANTIC_EXCLUDED_FIELDS.has(key) || value === null) continue;
     const rendered = Array.isArray(value) ? value.join("; ") : String(value);
     if (!rendered) continue;
-    lines.push(`${SEMANTIC_LABELS[key] ?? key}: ${rendered}`);
+    lines.push(
+      `${SEMANTIC_LABELS[key] ?? key}: ${redactEmailAddresses(rendered)}`,
+    );
   }
   return lines.join("\n");
 }

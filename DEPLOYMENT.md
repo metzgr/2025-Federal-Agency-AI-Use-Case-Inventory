@@ -5,6 +5,10 @@ serves the Vite build, owns `/api/*`, and returns `index.html` only for non-API
 client routes. The source CSVs are loaded once during startup; a malformed or
 missing source file prevents the app from becoming healthy.
 
+The manifest derives `PUBLIC_ORIGIN` from the review route so links emitted in
+the agent guide remain HTTPS after Cloud Foundry terminates TLS. Keep that
+origin synchronized with the mapped route when preparing a deployment.
+
 ## Build and inspect
 
 ```bash

@@ -349,7 +349,8 @@ describe("federal inventory domain dataset", () => {
   it("builds semantic text deterministically from substantive reported fields", () => {
     const base = individual({
       contact_email: "first-contact@test.gov",
-      problem_solved: "Detect a changing operational pattern.",
+      problem_solved:
+        "Detect a changing operational pattern; questions go to embedded-contact@test.gov.",
       benefits: "Help analysts respond sooner.",
       system_outputs: "A reviewed risk score.",
     });
@@ -371,5 +372,7 @@ describe("federal inventory domain dataset", () => {
     expect(contactChanged).toBe(first);
     expect(substantiveChanged).not.toBe(first);
     expect(first).not.toContain("first-contact@test.gov");
+    expect(first).not.toContain("embedded-contact@test.gov");
+    expect(first).toContain("[email omitted]");
   });
 });

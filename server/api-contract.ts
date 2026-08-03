@@ -6,54 +6,76 @@ export const DEFAULT_PAGE_LIMIT = 200;
 export const MAX_PAGE_LIMIT = 1_000;
 
 const NullableStringSchema = z.string().nullable();
+const reportedString = (description: string) =>
+  z.string().nullable().openapi({ description });
+const reportedList = (description: string) =>
+  z.array(z.string()).openapi({ description });
+
 export const IndividualReportedFieldsSchema = z
   .object({
-    agency: NullableStringSchema,
-    agency_name: NullableStringSchema,
-    id: NullableStringSchema,
-    use_case_name: NullableStringSchema,
-    agency_bureau: NullableStringSchema,
-    contact_email: NullableStringSchema,
-    is_withheld: NullableStringSchema,
-    development_stage: NullableStringSchema,
-    is_high_impact: NullableStringSchema,
-    hi_justification: NullableStringSchema,
-    topic_area: NullableStringSchema,
-    classification: NullableStringSchema,
-    problem_solved: NullableStringSchema,
-    benefits: NullableStringSchema,
-    system_outputs: NullableStringSchema,
-    operational_date: NullableStringSchema,
-    contracting_usage: NullableStringSchema,
-    vendor_name: NullableStringSchema,
-    have_ato: NullableStringSchema,
-    system_name_ato: NullableStringSchema,
-    data_description: NullableStringSchema,
-    link_to_data: NullableStringSchema,
-    has_pii: NullableStringSchema,
-    pia_url: NullableStringSchema,
-    demographic_features: z.array(z.string()),
-    has_custom_code: NullableStringSchema,
-    code_url: NullableStringSchema,
-    hi_testing_conducted: NullableStringSchema,
-    hi_assessment_completed: NullableStringSchema,
-    hi_potential_impacts: NullableStringSchema,
-    hi_independent_review: NullableStringSchema,
-    hi_ongoing_monitoring: NullableStringSchema,
-    hi_training_established: NullableStringSchema,
-    hi_failsafe_presence: NullableStringSchema,
-    hi_appeal_process: NullableStringSchema,
-    hi_public_consultation: z.array(z.string()),
+    agency: reportedString("Agency abbreviation as reported by the source."),
+    agency_name: reportedString("Master agency name as reported by the source."),
+    id: reportedString("Agency-reported use-case identifier."),
+    use_case_name: reportedString("Agency-reported use-case title."),
+    agency_bureau: reportedString(
+      "Bureau, office, or component responsible for the use case.",
+    ),
+    contact_email: reportedString("Public contact email reported for the use case."),
+    is_withheld: reportedString("Public-disclosure status reported by the agency."),
+    development_stage: reportedString("Current reported development stage."),
+    is_high_impact: reportedString("Reported high-impact designation."),
+    hi_justification: reportedString(
+      "Agency justification for a presumed high-impact determination.",
+    ),
+    topic_area: reportedString("Reported use-case topic area."),
+    classification: reportedString("Reported AI technique or classification."),
+    problem_solved: reportedString("Problem or need the use case addresses."),
+    benefits: reportedString("Expected benefits reported by the agency."),
+    system_outputs: reportedString("Outputs produced by the AI system."),
+    operational_date: reportedString(
+      "Reported operational date with any source midnight timestamp removed.",
+    ),
+    contracting_usage: reportedString("Reported contracting or in-house usage."),
+    vendor_name: reportedString("Reported vendor or provider name."),
+    have_ato: reportedString("Reported authorization-to-operate status."),
+    system_name_ato: reportedString("Name of the authorized system, if reported."),
+    data_description: reportedString("Description of data used by the system."),
+    link_to_data: reportedString("Agency-reported link to relevant data."),
+    has_pii: reportedString("Reported presence of personally identifiable information."),
+    pia_url: reportedString("Agency-reported privacy impact assessment URL."),
+    demographic_features: reportedList(
+      "Reported demographic features used by the system.",
+    ),
+    has_custom_code: reportedString("Reported presence of custom-developed code."),
+    code_url: reportedString("Agency-reported public code URL."),
+    hi_testing_conducted: reportedString("Testing reported for a high-impact use case."),
+    hi_assessment_completed: reportedString(
+      "Impact-assessment status reported for a high-impact use case.",
+    ),
+    hi_potential_impacts: reportedString("Potential impacts reported by the agency."),
+    hi_independent_review: reportedString("Independent-review status or approach."),
+    hi_ongoing_monitoring: reportedString("Ongoing-monitoring status or approach."),
+    hi_training_established: reportedString("Training established for affected staff."),
+    hi_failsafe_presence: reportedString("Reported failsafe status or approach."),
+    hi_appeal_process: reportedString("Reported appeal or remedy process."),
+    hi_public_consultation: reportedList(
+      "Public consultation activities reported by the agency.",
+    ),
   })
   .openapi("IndividualReportedFields");
 
 export const CotsReportedFieldsSchema = z
   .object({
-    agency: NullableStringSchema,
-    ai_use_case: NullableStringSchema,
-    agency_use: z.boolean(),
-    product_or_service: NullableStringSchema,
-    estimated_licenses_or_users: NullableStringSchema,
+    agency: reportedString("Agency name as reported in the COTS questionnaire."),
+    ai_use_case: reportedString("Task performed with the commercial AI product."),
+    agency_use: z.boolean().openapi({
+      description:
+        "True for every published record; negative and blank questionnaire rows are excluded.",
+    }),
+    product_or_service: reportedString("Commercial product or service used."),
+    estimated_licenses_or_users: reportedString(
+      "Reported range of licenses or users.",
+    ),
   })
   .openapi("ConsolidatedCotsReportedFields");
 
@@ -240,29 +262,40 @@ const booleanQuery = z
   .transform((value) => value === "true")
   .optional();
 
-export const ListQuerySchema = z.object({
-  q: z.string().trim().min(1).max(500).optional().openapi({
-    description: "Case-insensitive search across published use-case content.",
-  }),
-  reporting_type: z.enum(["individual", "cots"]).optional(),
-  agency: z.string().trim().min(1).max(300).optional().openapi({
-    description: "An agency facet value (opaque ID) or exact agency name.",
-  }),
-  topic: z.string().trim().min(1).max(300).optional(),
-  classification: z.string().trim().min(1).max(300).optional(),
-  development_stage: z.string().trim().min(1).max(100).optional(),
-  high_impact: booleanQuery.openapi({
-    description:
-      "Applies only to individually reported use cases; consolidated COTS records are not high-impact eligible.",
-  }),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_PAGE_LIMIT)
-    .default(DEFAULT_PAGE_LIMIT),
-  offset: z.coerce.number().int().min(0).default(0),
-});
+export const ListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(500).optional().openapi({
+      description: "Case-insensitive search across published use-case content.",
+    }),
+    reporting_type: z.enum(["individual", "cots"]).optional(),
+    agency: z.string().trim().min(1).max(300).optional().openapi({
+      description: "An agency facet value (opaque ID) or exact agency name.",
+    }),
+    topic: z.string().trim().min(1).max(300).optional(),
+    classification: z.string().trim().min(1).max(300).optional(),
+    development_stage: z.string().trim().min(1).max(100).optional(),
+    high_impact: booleanQuery.openapi({
+      description:
+        "Applies only to individually reported use cases; consolidated COTS records are not high-impact eligible.",
+    }),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PAGE_LIMIT)
+      .default(DEFAULT_PAGE_LIMIT)
+      .openapi({
+        type: "integer",
+        default: DEFAULT_PAGE_LIMIT,
+        description: `Page size from 1 through ${MAX_PAGE_LIMIT}.`,
+      }),
+    offset: z.coerce.number().int().min(0).default(0).openapi({
+      type: "integer",
+      default: 0,
+      description: "Zero-based result offset.",
+    }),
+  })
+  .strict();
 
 export const DetailPathSchema = z.object({
   useCaseId: z.string().trim().min(1).max(1_000),
